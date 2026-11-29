@@ -1,0 +1,105 @@
+/* ------------------------------------------------------------------
+   The Pocket Post Office — design tokens
+   Palette from the haX.baby brief (File 04-B), plus two derived inks
+   for text that must pass WCAG AA on parcel paper.
+   ------------------------------------------------------------------ */
+:root {
+  /* Brief palette */
+  --parcel-paper: #fff1cb;
+  --apricot-counter: #f8c9ba;
+  --strawberry-ink: #592a35;
+  --wax-stamp: #b87579;
+
+  /* Derived (keep contrast honest) */
+  --ink-soft: #7a4250; /* secondary text, >= 4.5:1 on parcel paper */
+  --paper-shade: #f6e3b0; /* fold shadows, envelope backs */
+  --pencil: #6b5a57; /* pencilled addresses, >= 4.5:1 on parcel paper */
+
+  /* Semantic roles */
+  --bg: var(--parcel-paper);
+  --surface: var(--apricot-counter);
+  --text: var(--strawberry-ink);
+  --text-muted: var(--ink-soft);
+  --accent: var(--wax-stamp); /* decorative / large text only (~3:1) */
+  --focus-ring: var(--strawberry-ink);
+
+  /* Type */
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-hand: var(--font-caveat), "Comic Sans MS", cursive;
+  --font-pixel: var(--font-pixelify, ui-monospace), "Cascadia Mono", Menlo, Consolas, monospace;
+
+  /* Shape & motion */
+  --radius: 14px;
+  --ease-gentle: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 280ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+/* One focus style everywhere: a thick ink outline that is visible on
+   paper and on the apricot counter. */
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -100px;
+  z-index: 10;
+  padding: 0.5rem 0.9rem;
+  background: var(--strawberry-ink);
+  color: var(--parcel-paper);
+  border-radius: 8px;
+  text-decoration: none;
+}
+.skip-link:focus-visible {
+  top: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
