@@ -32,9 +32,7 @@
   bottom: 0;
   width: 10px;
   border-radius: 3px 3px 1px 1px;
-  background:
-    repeating-linear-gradient(180deg, rgb(70 40 18 / 0.25) 0 2px, transparent 2px 11px),
-    linear-gradient(90deg, #6b4423, #8a5a30 45%, #5a3819);
+  background: linear-gradient(90deg, #2a211c, #4a3a30 50%, #2a211c);
 }
 /* a tuft of grass where the post meets the meadow */
 .post::after {
@@ -45,7 +43,7 @@
   bottom: -3px;
   height: 9px;
   border-radius: 50% 50% 0 0;
-  background: #5f7f3a;
+  background: #8c9a6a;
 }
 .plank {
   position: relative;
@@ -58,13 +56,13 @@
   line-height: 1.15;
   white-space: nowrap;
   border-radius: 4px;
-  background:
-    repeating-linear-gradient(176deg, rgb(110 70 30 / 0.16) 0 1px, transparent 1px 7px),
-    linear-gradient(180deg, #e2bd84, #d3a566);
+  color: #2a211c;
+  background: linear-gradient(180deg, #fffaf0, #f3e8cd);
   box-shadow:
-    inset 0 0 0 2px #5a3819,
-    inset 0 -3px 0 rgb(90 56 25 / 0.35);
-  rotate: -2.5deg;
+    inset 0 0 0 1.5px #2a211c,
+    inset 0 0 0 4px #fffaf0,
+    inset 0 0 0 5px rgb(42 33 28 / 0.45);
+  rotate: -2deg;
 }
 .plank:first-of-type {
   letter-spacing: 0.02em;
@@ -82,14 +80,13 @@
   rotate: 1.5deg;
   border-radius: 0 5px 5px 0;
   clip-path: polygon(16px 0, 100% 0, 100% 100%, 16px 100%, 0 50%);
-  background:
-    repeating-linear-gradient(184deg, rgb(110 70 30 / 0.16) 0 1px, transparent 1px 7px),
-    linear-gradient(180deg, #e8c58e, #d6a96b);
+  color: #592a35;
+  background: linear-gradient(180deg, #fffaf0, #f3e8cd);
   box-shadow:
-    inset 0 -3px 0 rgb(90 56 25 / 0.35),
-    inset 0 2px 0 #5a3819,
-    inset 0 -2px 0 #5a3819,
-    inset -2px 0 0 #5a3819;
+    inset 0 2px 0 #2a211c,
+    inset 0 -2px 0 #2a211c,
+    inset -2px 0 0 #2a211c,
+    inset 0 0 0 5px #fffaf0;
 }
 .forTag,
 .eyelet {

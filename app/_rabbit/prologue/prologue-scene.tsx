@@ -32,7 +32,6 @@ import styles from "./prologue.module.css";
 const LINES = [
   "Oh, hello there!",
   "You have mail…",
-  "It’s addressed to the page you were looking for.",
   "Go on. Open it.",
 ];
 const SLOW_MS = 8000;
@@ -296,7 +295,7 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
     // the opening usually hands the letter over already; never pull it back up
     const env = p?.state.env ?? 0;
     if (next >= 1 && env <= 0) p?.drop(200);
-    if (next === 3) {
+    if (next === LINES.length - 1) {
       p?.setReady(true);
       if (document.activeElement === slip.current) requestAnimationFrame(() => hit.current?.focus({ preventScroll: true }));
     }
@@ -559,7 +558,7 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
         className={styles.hit}
         onClick={arrive}
         aria-label="Pick up the letter"
-        hidden={!last || layerOn}
+        hidden={line < 1 || layerOn}
       />
 
       <div className={styles.layer} data-on={layerOn ? "" : undefined} data-ready={phase === "inspect" ? "" : undefined} hidden={!layerOn}>
