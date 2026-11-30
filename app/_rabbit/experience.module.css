@@ -130,6 +130,84 @@
   }
 }
 
+/* ---------- the brief before each level: goal and controls ---------- */
+.brief {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 80px max(16px, env(safe-area-inset-right, 0px)) 80px max(16px, env(safe-area-inset-left, 0px));
+  background: #1a1220;
+  transition: opacity 700ms ease;
+}
+/* Start: the level is already running underneath; backdrop and card dissolve into it */
+.brief[data-out] {
+  opacity: 0;
+  pointer-events: none;
+}
+.brief[data-out] .briefCard {
+  transform: scale(1.04);
+}
+.briefCard {
+  transition: transform 700ms ease;
+  width: min(100%, 30rem);
+  padding: 1.6rem 1.6rem 1.4rem;
+  text-align: center;
+  color: #2a211c;
+  background: #fbf8f0;
+  border: 2px solid #2a211c;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 5px #fbf8f0,
+    inset 0 0 0 6px #b8322a,
+    0 18px 40px rgb(0 0 0 / 0.4);
+}
+.briefKicker {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #b8322a;
+}
+.briefTitle {
+  margin: 0.2rem 0 0.8rem;
+  font-family: var(--font-engraved);
+  font-weight: 400;
+  font-size: clamp(1.6rem, 5vw, 2.2rem);
+  text-wrap: balance;
+}
+.briefGoal {
+  margin: 0 0 0.8rem;
+  font-family: var(--font-engraved);
+  font-size: 1.1rem;
+  line-height: 1.4;
+}
+.briefKeys {
+  margin: 0 0 1.2rem;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-pixel);
+  font-size: 0.9rem;
+  line-height: 1.8;
+}
+.briefGo {
+  min-height: 44px;
+  padding: 0 1.6rem;
+  font-family: var(--font-engraved);
+  font-size: 1.1rem;
+  color: #fbf8f0;
+  background: #2a211c;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.briefGo:focus-visible {
+  outline: 3px solid #3a6aa6;
+  outline-offset: 3px;
+}
+
 .skip {
   position: absolute;
   z-index: 35;

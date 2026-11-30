@@ -43,6 +43,21 @@ const TITLES: Record<Scene, { kicker: string; title: string }> = {
   tower: { kicker: "Level three", title: "Tower of Tea" },
   finale: { kicker: "Home at last", title: "Yay! We’re going home!" },
 };
+/** The card before each level: what to do, and how. The level starts only once it is dismissed. */
+const BRIEFS: Partial<Record<Scene, { goal: string; controls: string[] }>> = {
+  chute: {
+    goal: "Steer Alice down the well. Dodge the card gardeners and catch the marmalade jars.",
+    controls: ["← → or A / D to steer", "On a phone: drag, or turn on Tilt"],
+  },
+  room: {
+    goal: "Turn the whole room so Alice tumbles into the HOME slot.",
+    controls: ["← → arrow keys, or the A and B buttons", "On a phone: tap A / B, or tilt it"],
+  },
+  tower: {
+    goal: "Stack the tea things into a stair up to the little door. Hold it steady for 3 seconds.",
+    controls: ["The dropper swings by itself", "Space, Enter, click or tap to drop"],
+  },
+};
 const SKIP_LABEL: Record<Scene, string | null> = {
   intro: "Skip intro",
   chute: "Skip level",
@@ -143,13 +158,58 @@ export function Experience() {
 
   const props: SceneProps = { path, depth, reduced, onDone: advance };
   const skip = between ? "Skip" : SKIP_LABEL[scene];
+  // Levels wait behind their brief card until the player presses Start.
+  const [started, setStarted] = useState<Scene | null>(null);
+  const brief = BRIEFS[scene];
+  const live = !brief || started === scene;
+  // After Start the level mounts at once and the card's backdrop fades away over it.
+  const [fading, setFading] = useState<Scene | null>(null);
+  const start = () => {
+    setStarted(scene);
+    setFading(scene);
+    timers.current.push(window.setTimeout(() => setFading(null), reduced ? 50 : 700));
+  };
+  const startBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (live || between || curtain) return;
+    const t = window.setTimeout(() => startBtn.current?.focus({ preventScroll: true }), 50);
+    return () => window.clearTimeout(t);
+  }, [live, between, curtain, scene]);
 
   return (
     <div className={styles.stage} data-scene={scene}>
       {scene === "intro" && <PrologueScene {...props} />}
-      {scene === "chute" && <Chute {...props} />}
-      {scene === "room" && <Room {...props} />}
-      {scene === "tower" && <Tower {...props} />}
+      {live && scene === "chute" && <Chute {...props} />}
+      {live && scene === "room" && <Room {...props} />}
+      {live && scene === "tower" && <Tower {...props} />}
+      {brief && (!live || fading === scene) && (
+        <div
+          className={styles.brief}
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="brief-title"
+          data-out={live ? "" : undefined}
+          aria-hidden={live || undefined}
+        >
+          <div className={styles.briefCard}>
+            <p className={styles.briefKicker}>{TITLES[scene].kicker}</p>
+            <h2 id="brief-title" className={styles.briefTitle}>
+              {TITLES[scene].title}
+            </h2>
+            <p className={styles.briefGoal}>
+              <strong>Goal:</strong> {brief.goal}
+            </p>
+            <ul className={styles.briefKeys}>
+              {brief.controls.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+            <button ref={startBtn} type="button" className={styles.briefGo} onClick={start} disabled={live}>
+              Start
+            </button>
+          </div>
+        </div>
+      )}
       {scene === "finale" && <Finale {...props} onDone={() => goTo("chute")} />}
 
       {between === "drink" && (
