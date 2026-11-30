@@ -1,5 +1,9 @@
 # Alice in 404-land
 
+> A returned letter, a lost page, and the long way home.
+
+**Quick links:** [Live site](https://404-hax.vercel.app/) · [Broken-URL example](https://404-hax.vercel.app/this-does-not-exist) · [Setup](#setup)
+
 Our entry for the haX.baby 404 Hackathon: a 404 page where a letter is returned to sender and Alice has to carry it home.
 
 - **Live site:** https://404-hax.vercel.app/
