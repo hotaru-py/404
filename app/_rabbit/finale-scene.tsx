@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { CARTOON, ctx2d, makeCanvas, makeGfx } from "../_counter/game/pixel";
+import { ALICE_H, ALICE_W, paintAlice } from "./chute-paper";
 import type { SceneProps } from "./experience";
 import styles from "./finale.module.css";
 
 /*
  * Finale: every firework bursts in three layers, one per era (soft film
- * glow, chunky 8-bit pixels, cream ink-stroke rays) while 8-bit Alice (the
- * same sprite as level 2) floats down under her umbrella. Then: home, or replay from level one (onDone).
+ * glow, chunky 8-bit pixels, cream ink-stroke rays) while the paper Alice from
+ * the rabbit hole, in full colour, floats down under a red umbrella. Then: home, or replay from level one (onDone).
  */
 
 type Part =
@@ -31,6 +31,98 @@ function glowSprite(color: string): HTMLCanvasElement {
   return c;
 }
 const PIX = ["#ffd23f", "#06d6a0", "#ef476f", "#3a86ff", "#ffffff"];
+
+/**
+ * Alice with her free arm raised (the falling pose from level 1), holding a
+ * scalloped red umbrella, cut out of the same paper: canvas `FIG_W x FIG_H`.
+ */
+function paperAliceWithUmbrella(): HTMLCanvasElement {
+  const FIG_W = 420;
+  const FIG_H = 540;
+  const INK = "#2a211c";
+  // paintAlice(1, false) raises her free (left) hand to (50, 74) on her own canvas.
+  const HAND = { x: 50, y: 74 };
+  const hx = 170;
+  const hy = 230;
+  const c = document.createElement("canvas");
+  c.width = FIG_W;
+  c.height = FIG_H;
+  const g = c.getContext("2d")!;
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  const cx = hx;
+  const rim = 150;
+  const half = 150;
+  const canopy = () => {
+    g.beginPath();
+    g.moveTo(cx - half, rim);
+    g.bezierCurveTo(cx - half + 8, 46, cx + half - 8, 46, cx + half, rim);
+    const n = 6;
+    for (let i = n - 1; i >= 0; i--) {
+      const x0 = cx - half + ((i + 1) * 2 * half) / n;
+      const x1 = cx - half + (i * 2 * half) / n;
+      g.quadraticCurveTo((x0 + x1) / 2, rim - 22, x1, rim);
+    }
+    g.closePath();
+  };
+  // shaft and crook, behind her hand
+  const shaft = () => {
+    g.beginPath();
+    g.moveTo(cx, 40);
+    g.lineTo(cx, hy + 26);
+    g.arc(cx + 12, hy + 26, 12, Math.PI, 0, true);
+  };
+  for (const [w, col] of [[11, "#fdfaf2"], [6, INK], [3, "#7a5434"]] as const) {
+    shaft();
+    g.strokeStyle = col;
+    g.lineWidth = w;
+    g.stroke();
+  }
+  // the canopy: white paper edge, red cloth, ink ribs
+  canopy();
+  g.strokeStyle = "#fdfaf2";
+  g.lineWidth = 12;
+  g.stroke();
+  const cloth = g.createLinearGradient(0, 50, 0, rim);
+  cloth.addColorStop(0, "#d9564a");
+  cloth.addColorStop(1, "#a3271f");
+  g.fillStyle = cloth;
+  g.fill();
+  g.strokeStyle = INK;
+  g.lineWidth = 3;
+  g.stroke();
+  g.save();
+  canopy();
+  g.clip();
+  g.strokeStyle = "rgba(42,33,28,0.55)";
+  g.lineWidth = 1.6;
+  for (let i = 1; i < 6; i++) {
+    const x = cx - half + (i * 2 * half) / 6;
+    g.beginPath();
+    g.moveTo(cx, 50);
+    g.quadraticCurveTo(cx + (x - cx) * 0.55, 70, x, rim);
+    g.stroke();
+  }
+  g.fillStyle = "rgba(255,240,220,0.18)";
+  g.beginPath();
+  g.ellipse(cx - 50, 82, 46, 16, -0.35, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  g.beginPath();
+  g.moveTo(cx, 50);
+  g.lineTo(cx, 30);
+  g.strokeStyle = INK;
+  g.lineWidth = 4;
+  g.stroke();
+  g.beginPath();
+  g.arc(cx, 28, 4, 0, Math.PI * 2);
+  g.fillStyle = INK;
+  g.fill();
+  // Alice, hand on the shaft
+  const alice = paintAlice(1, false);
+  g.drawImage(alice, hx - HAND.x, hy - HAND.y, ALICE_W, ALICE_H);
+  return c;
+}
 
 export default function FinaleScene({ reduced, onDone }: SceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -83,17 +175,13 @@ export default function FinaleScene({ reduced, onDone }: SceneProps) {
       }
     };
 
-    // 8-bit Alice under her umbrella, composed once at 1×, drawn at a whole-number scale.
-    const SPR_W = 22;
-    const SPR_H = 24;
-    const sprite = makeCanvas(SPR_W, SPR_H);
-    const sg = makeGfx(ctx2d(sprite), CARTOON);
-    sg.sprite("umbrella", 0, 0);
-    sg.sprite("alice", 10, 9);
+    // The paper Alice from the rabbit hole, in full colour, under a red umbrella. Composed once.
+    const fig = paperAliceWithUmbrella();
     const drawAlice = (x: number, y: number) => {
-      const px = Math.max(3, Math.floor(Math.min(W, H) / 90));
-      g.imageSmoothingEnabled = false;
-      g.drawImage(sprite, Math.round(x - (SPR_W / 2) * px), Math.round(y - (SPR_H / 2) * px), SPR_W * px, SPR_H * px);
+      const h = Math.min(H * 0.5, 420);
+      const w = (h * fig.width) / fig.height;
+      g.imageSmoothingEnabled = true;
+      g.drawImage(fig, x - w / 2, y - h / 2, w, h);
     };
 
     const frame = (dt: number) => {
@@ -172,7 +260,7 @@ export default function FinaleScene({ reduced, onDone }: SceneProps) {
       });
       g.globalCompositeOperation = "source-over";
       const s = Math.min(W, H) / 330;
-      const target = H * 0.42;
+      const target = H * 0.44;
       const yy = Math.min(target, -120 * s + fallT * 70 * s);
       drawAlice(W * 0.5 + (reduced ? 0 : Math.sin(t * 0.9) * 18 * s), yy + (reduced ? 0 : Math.sin(t * 1.7) * 3 * s));
       if (yy >= target && !landedOnce) {

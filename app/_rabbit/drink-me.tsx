@@ -138,21 +138,34 @@ export default function DrinkMe({ reduced, onSwap, onDone }: Props) {
       }
       const size = lerp(1, 0.18, e);
       const wob = Math.sin(t * 22) * (1 - k) * k * 6;
-      a.style.transform = `translateX(-50%) scale(${size}) rotate(${wob}deg)`;
-      // 2.6 s: a GameToy screen opens at her feet and she drops into it
-      if (t > 2.6 && !portal) {
+      if (!portal) a.style.transform = `translateX(-50%) scale(${size}) rotate(${wob}deg)`;
+      // 2.75 s, once she is fully 8-bit: the GameToy's screen opens behind her...
+      if (t > 2.75 && !portal) {
         portal = true;
         go("portal");
+        const spot = box.parentElement!.getBoundingClientRect();
+        const ar = a.getBoundingClientRect();
+        const side = Math.max(90, ar.height * 2.4);
+        Object.assign(box.style, {
+          left: `${ar.left + ar.width / 2 - spot.left}px`,
+          top: `${ar.top + ar.height / 2 - spot.top}px`,
+          bottom: "auto",
+          width: `${side}px`,
+          translate: "none",
+        });
       }
-      const open = easeOutBack(clamp01((t - 2.6) / 0.5), 1.4);
-      box.style.transform = `translateX(-50%) scale(${open}, ${open})`;
-      const fall = easeInCubic(clamp01((t - 3.15) / 0.45));
-      a.style.translate = `0 ${fall * 140}%`;
-      a.style.opacity = String(1 - clamp01((t - 3.45) / 0.15));
-      // 3.7 s: the screen swallows the view
-      const grow = easeInCubic(clamp01((t - 3.7) / 0.6));
-      if (grow > 0) box.style.transform = `translateX(-50%) scale(${1 + grow * 30})`;
-      if (t < 4.3) raf.current = requestAnimationFrame(frame);
+      if (portal) {
+        const open = easeOutBack(clamp01((t - 2.75) / 0.5), 1.5);
+        // ...shimmers a moment, then closes around her like an iris and takes her in
+        const close = easeInCubic(clamp01((t - 3.5) / 0.6));
+        const swirl = close * 120;
+        box.style.transform = `translate(-50%, -50%) scale(${open * (1 - close)}) rotate(${swirl}deg)`;
+        box.style.boxShadow = `0 0 ${30 + 50 * close}px rgb(154 209 245 / ${0.6 + 0.4 * close})`;
+        a.style.transform = `translateX(-50%) scale(${0.18 * (1 - close)}) rotate(${swirl}deg)`;
+        a.style.translate = `0 ${-9 * close}%`;
+      }
+      // 4.1 s: the portal has shut; the screen fades onto the GameToy
+      if (t < 4.1) raf.current = requestAnimationFrame(frame);
       else finish();
     };
     raf.current = requestAnimationFrame(frame);
