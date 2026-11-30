@@ -11,13 +11,18 @@
  * space; the view keeps a 700 x 600 window (castle to pillar box) in frame
  * at any aspect ratio and extends sky, river and grass to fill the rest.
  */
-import { clamp01, easeInOutCubic, hash, lerp, rng } from "./timeline";
+import { clamp01, easeInOutCubic, easeOutBack, hash, lerp, rng } from "./timeline";
 
 type Pt = [number, number];
 const W = 960;
 const INK = "#2a211c";
 const PAPER = "#faf5ea";
 const GREEN = "#2f5d43";
+const CLACK_MS = 460;
+/** The hand-over: the pop is the first POP of DROP_MS (~160 ms), the fall the rest. */
+const DROP_MS = 860;
+const POP = 0.19;
+const easeOutCubic = (x: number) => 1 - (1 - x) ** 3;
 const RED = "#b3322b";
 const GOLD = "#c2913a";
 
@@ -39,7 +44,7 @@ export interface PaperLayout {
 }
 
 export interface PaperState {
-  /** 0 hidden, 0.12 poking out of the slot, 1 resting at the foot. */
+  /** 0 hidden, POP just shot out of the slot, 1 resting at the foot. */
   env: number;
   /** The letter waits to be clicked (it glints). */
   ready: boolean;
@@ -77,6 +82,7 @@ export class PaperScene {
   /** Frames drawn before the engraved face loaded (for POST and the monogram). */
   private stale = false;
   private wakeTimer = 0;
+  private clackAt = -1e9;
   private readonly wake = () => {
     if (this.woke) return;
     this.woke = true;
@@ -135,6 +141,18 @@ export class PaperScene {
       return;
     }
     this.tweens.push({ key: "env", from: this.state.env, to, dur, start: performance.now() + delay });
+  }
+
+  /** Start the line boil now (the opening wash wants the ink alive, not frozen). */
+  wakeNow(): void {
+    this.wake();
+  }
+
+  /** The slot flap clacks twice, as if pushed from inside. */
+  clack(): void {
+    if (this.reduced) return;
+    this.clackAt = performance.now();
+    this.dirty = true;
   }
 
   setReady(ready: boolean): void {
@@ -231,6 +249,7 @@ export class PaperScene {
       }
       this.lastBoil = now;
     }
+    if (now - this.clackAt < CLACK_MS) this.dirty = true;
     if (this.dirty) {
       this.dirty = false;
       this.draw(now);
@@ -353,6 +372,7 @@ export class PaperScene {
     c.setTransform(k, 0, 0, k, this.ox * this.dpr, this.oy * this.dpr);
     this.pi = 0;
     this.boil = this.cur + 1;
+    this.flap(now);
     this.letter(now);
   }
 
@@ -753,37 +773,96 @@ export class PaperScene {
     this.solid(arcPts(cx, 145, 2.4, 0, Math.PI * 2, 6), INK);
   }
 
-  /** The letter pokes out of the slot, then drops and flutters to the foot. */
+  /** The slot flap kicks up twice (quick rise with a little overshoot, softer fall). */
+  private flap(now: number): void {
+    const t = now - this.clackAt;
+    if (t < 0 || t >= CLACK_MS) return;
+    let lift = 0;
+    for (const [at, amp] of [[0, 1], [210, 0.7]] as const) {
+      const u = (t - at) / 170;
+      if (u <= 0 || u >= 1) continue;
+      const up = u < 0.35 ? easeOutBack(u / 0.35, 2.2) : 1 - easeInOutCubic((u - 0.35) / 0.65);
+      lift = Math.max(lift, up * amp);
+    }
+    if (lift <= 0.01) return;
+    const c = this.ctx;
+    const cx = PILLAR.cx;
+    const y = PILLAR.slotY - 6;
+    // the slot gapes darker behind the lifted flap
+    this.solid(rect(cx - 21, y + 2, cx + 21, PILLAR.slotY + 5 + lift * 2), INK);
+    // the flap's underside, foreshortened as it swings up from the lip
+    const h = 9 * lift;
+    const plate: Pt[] = [[cx - 24, y], [cx + 24, y], [cx + 23, y - h], [cx - 23, y - h]];
+    this.solid(plate, "#7d241f");
+    this.ink(plate, true, 1.1);
+    // two comic ticks either side
+    c.save();
+    c.globalAlpha = Math.min(1, lift * 1.4);
+    for (const sx of [-1, 1]) {
+      this.ink([[cx + sx * 30, y - 2], [cx + sx * (36 + 4 * lift), y - 7 - 3 * lift]], false, 1.1);
+      this.ink([[cx + sx * 31, y + 4], [cx + sx * (39 + 4 * lift), y + 3]], false, 1.1);
+    }
+    c.restore();
+  }
+
+  /** Where the letter is drawn at `env` (design units): position, rotation, scale. */
+  private letterPose(e: number): { x: number; y: number; a: number; s: number } {
+    const cx = PILLAR.cx;
+    const outY = PILLAR.slotY + 26;
+    if (e <= POP) {
+      // cash from a machine: it shoots out of the slot in one quick burst
+      const k = easeOutCubic(e / POP);
+      return { x: cx + 6 * k, y: lerp(PILLAR.slotY - 16, outY, k), a: -0.22 * k, s: 0.6 };
+    }
+    const k = (e - POP) / (1 - POP);
+    const LAND = 0.8;
+    let y: number, f: number;
+    if (k < LAND) {
+      // then it just drops: gravity, accelerating all the way down
+      f = (k / LAND) ** 2;
+      y = lerp(outY, PILLAR.endY, f);
+    } else {
+      // one small settle bounce on the grass
+      f = 1;
+      y = PILLAR.endY - Math.sin(((k - LAND) / (1 - LAND)) * Math.PI) * 7;
+    }
+    return { x: lerp(cx + 6, PILLAR.endX, f), y, a: lerp(-0.22, -0.12, f) + Math.sin(f * Math.PI) * 0.08, s: lerp(0.6, 1, f) };
+  }
+
+  /** The visitor picks the letter up: it leaves the grass this frame. Returns where it was, in CSS px. */
+  take(): { x: number; y: number; w: number; deg: number } | null {
+    const e = clamp01(this.state.env);
+    const had = e > 0;
+    const p = this.letterPose(had ? e : 1);
+    this.reset();
+    if (!had) return null;
+    return { x: this.ox + p.x * this.scale, y: this.oy + p.y * this.scale, w: 60 * p.s * this.scale, deg: (p.a * 180) / Math.PI };
+  }
+
+  /** Hand the letter over (pop then fall), unless it is already on its way or down. */
+  drop(delay = 0): void {
+    if (this.state.env > 0 || this.tweens.length) return;
+    this.tweenEnv(1, DROP_MS, delay);
+  }
+
+  /** The letter pops out of the slot, then falls to the foot. */
   private letter(now: number): void {
     const st = this.state;
     if (st.env <= 0) return;
     const c = this.ctx;
     const e = clamp01(st.env);
-    const cx = PILLAR.cx;
-    let x: number, y: number, s: number, a: number;
-    if (e <= 0.12) {
-      x = cx;
-      y = PILLAR.slotY + 3 + (e / 0.12) * 6;
-      s = 0.55;
-      a = 0;
-    } else {
-      const k = (e - 0.12) / 0.88;
-      const f = easeInOutCubic(k);
-      x = cx + Math.sin(k * Math.PI * 3) * 46 * (1 - k);
-      y = lerp(PILLAR.slotY + 9, PILLAR.endY, f);
-      s = lerp(0.55, 1, f);
-      a = Math.sin(k * Math.PI * 3) * 0.55 * (1 - k) - 0.12 * k;
+    const { x, y, a, s } = this.letterPose(e);
+    if (e <= POP) {
+      // hide what is still inside the box: only below the slot shows
+      c.save();
+      c.beginPath();
+      c.rect(PILLAR.cx - 200, PILLAR.slotY + 1, 400, 1000);
+      c.clip();
     }
     c.save();
     c.translate(x, y);
     c.rotate(a);
     c.scale(s, s);
-    if (e <= 0.12) {
-      c.beginPath();
-      c.rect(-40, 0, 80, 40);
-      c.clip();
-      c.translate(0, -19 + (e / 0.12) * 14);
-    }
     const env = rect(-30, -19, 30, 19);
     this.solid(env, "#fbf5e6");
     this.tint(env, "#efe0c2", 0.5);
@@ -791,6 +870,7 @@ export class PaperScene {
     this.ink([[-30, -19], [0, 2], [30, -19]], false, 1);
     this.solid(arcPts(0, 2, 5.5, 0, Math.PI * 2, 10), "#a3271f");
     c.restore();
+    if (e <= POP) c.restore();
     if (st.ready && !this.reduced) {
       const tw = (now / 300) | 0;
       for (const [dx, dy, ph] of [[-44, -20, 0], [40, -26, 1], [44, 18, 2], [-40, 24, 3]]) {

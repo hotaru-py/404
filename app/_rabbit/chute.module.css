@@ -89,41 +89,89 @@
   }
 }
 
-/* ---------- the ledger: hearts, jars and miles ---------- */
+/* ---------- the borrower's card: hearts, jars and the shelf ----------
+   Card stock with typed rows on blue rules, a punched hole, and the library's
+   rubber stamp. 8px grid; outer radius 8 = stamp radius 4 + its 4px inset. */
 .ledger {
+  --card-ink: #2a211c;
+  --card-rule: rgb(64 98 150 / 0.38);
+  --card-red: #c4252f;
+  --type: "American Typewriter", "Courier New", Courier, ui-monospace, monospace;
   position: absolute;
   z-index: 3;
   left: max(16px, env(safe-area-inset-left, 0px));
-  top: max(126px, calc(env(safe-area-inset-top, 0px) + 120px));
+  top: max(128px, calc(env(safe-area-inset-top, 0px) + 120px));
   display: grid;
-  gap: 8px;
-  width: min(260px, calc(100vw - 32px));
-  padding: 12px 14px 12px;
-  color: #2a211c;
-  background: linear-gradient(180deg, #fffaf0, #f7efdc);
-  border-radius: 3px;
+  width: 240px;
+  padding: 24px 16px 16px;
+  color: var(--card-ink);
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgb(255 255 255 / 0.5), transparent 60%),
+    linear-gradient(180deg, #fdf8ec, #f4ead2);
+  border-radius: 8px;
   box-shadow:
-    0 0 0 4px #fffaf0,
-    0 0 0 5px rgb(42 33 28 / 0.35),
+    inset 0 0 0 1px rgb(42 33 28 / 0.18),
+    0 1px 0 rgb(255 255 255 / 0.4),
     0 12px 22px rgb(0 0 0 / 0.45);
   rotate: -1.2deg;
-  font-family: var(--font-engraved);
+  font-family: var(--type);
+}
+/* the punched hole, showing the dark of the well through the card */
+.ledger::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: #140c08;
+  box-shadow:
+    inset 0 2px 2px rgb(0 0 0 / 0.6),
+    0 0 0 2px rgb(42 33 28 / 0.12);
+}
+.inkDefs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.cardHead {
+  margin: 0 0 0 0;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--card-red);
+  font: 700 12px/16px var(--type);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a81f28;
 }
 .hud {
+  display: grid;
+}
+.hearts,
+.count,
+.shelf {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  height: 32px;
+  border-bottom: 1px solid var(--card-rule);
 }
 .hearts {
-  display: flex;
   gap: 4px;
 }
+.hearts::before,
+.rowLabel {
+  margin-right: auto;
+  font-size: 14px;
+}
+.hearts::before {
+  content: "Hearts";
+}
 .hearts svg {
-  width: 22px;
-  height: 20px;
-  fill: #c4252f;
-  stroke: #2a211c;
+  width: 20px;
+  height: 18px;
+  fill: var(--card-red);
+  stroke: var(--card-ink);
   stroke-width: 1.6;
   transition: transform 200ms ease, opacity 200ms ease;
 }
@@ -132,85 +180,164 @@
   opacity: 0.5;
   transform: scale(0.85);
 }
-.count {
-  font-size: 0.95rem;
+.count,
+.shelf {
+  margin: 0;
+  font-size: 14px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.shelf {
+  gap: 0.5ch;
 }
 .shortLabel {
   display: none;
 }
-.miles {
+.rowValue {
+  font-weight: 700;
+}
+/* the rubber stamp: double rule, struck at an angle, ink bitten by the card */
+.stamp {
+  justify-self: end;
   display: grid;
-  gap: 2px;
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid rgb(42 33 28 / 0.25);
+  justify-items: center;
+  margin: 16px 0 0;
+  padding: 4px 12px;
+  border: 4px double var(--card-red);
+  border-radius: 6px;
+  color: var(--card-red);
+  rotate: -5deg;
+  font-family: var(--type);
+  text-transform: uppercase;
+  line-height: 1;
+  filter: url(#chute-ink);
+  mix-blend-mode: multiply;
 }
-.wonder {
-  font-style: italic;
-  font-size: 0.82rem;
-  line-height: 1.25;
-  color: #4a3a30;
+.stamp span {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
 }
-.miles strong {
-  font-weight: 400;
-  font-size: 1.35rem;
-  font-variant-numeric: tabular-nums;
-}
-.latlong {
-  font-size: 0.8rem;
-  color: #5f4a3c;
+.stamp strong {
+  font-size: 24px;
+  letter-spacing: 0.12em;
+  margin-top: 2px;
 }
 
-.hint {
+/* Steer controls. Phone (default): the two hold buttons sit in the bottom
+   corners, raised clear of Skip level (left) and Tilt (right), with
+   "Hold to steer" between them. Desktop: engraved keycaps at bottom centre,
+   the hold buttons as a pair bottom-right. */
+.keys {
+  display: none;
+}
+.thumbL,
+.thumbR {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 72px);
+}
+.thumbL {
+  left: max(16px, env(safe-area-inset-left, 0px));
+}
+.thumbR {
+  right: max(16px, env(safe-area-inset-right, 0px));
+}
+.thumbLabel {
   position: absolute;
   z-index: 3;
   left: 50%;
-  bottom: max(22px, env(safe-area-inset-bottom, 0px));
+  bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 84px);
   translate: -50% 0;
-  max-width: min(440px, calc(100% - 420px));
-  text-align: center;
   margin: 0;
-  padding: 0.45rem 0.8rem;
-  font-family: var(--font-engraved);
-  font-style: italic;
-  font-size: 0.92rem;
-  color: #2a211c;
-  background: #f7efdc;
-  box-shadow:
-    0 0 0 3px #fffaf0,
-    0 8px 14px rgb(0 0 0 / 0.4);
-  rotate: 0.8deg;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(26 18 32 / 0.78);
+  color: var(--parcel-paper);
+  font: italic 1rem/1.25 var(--font-engraved);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 300ms ease-out;
 }
-@media (pointer: coarse), (max-width: 860px) {
-  .hint {
+.thumbLabel[data-state="settled"] {
+  opacity: 0;
+}
+@media (pointer: fine) and (min-width: 861px) {
+  .keys {
+    display: inline-flex;
+    position: absolute;
+    z-index: 3;
+    left: 50%;
+    bottom: max(24px, env(safe-area-inset-bottom, 0px));
+    translate: -50% 0;
+  }
+  .thumbL,
+  .thumbR {
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  .thumbR {
+    right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .thumbL {
+    left: auto;
+    right: calc(max(16px, env(safe-area-inset-right, 0px)) + 76px);
+  }
+  .thumbLabel {
     display: none;
   }
-  .wonder,
-  .latlong {
-    display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .thumbLabel {
+    transition: none;
   }
 }
 @media (max-width: 560px) {
+  /* a one-row strip under the luggage tag and the narrator's slip */
   .ledger {
     top: max(176px, calc(env(safe-area-inset-top, 0px) + 170px));
     width: auto;
+    max-width: calc(100vw - 32px);
     grid-auto-flow: column;
     align-items: center;
     gap: 12px;
-    padding: 6px 10px;
+    padding: 4px 12px 4px 32px;
+    background:
+      linear-gradient(90deg, transparent 23px, rgb(196 37 47 / 0.55) 23px 24px, transparent 24px),
+      linear-gradient(180deg, #fdf8ec, #f4ead2);
+  }
+  .ledger::before {
+    top: 50%;
+    left: 8px;
+    width: 10px;
+    height: 10px;
+    translate: 0 -50%;
+  }
+  .cardHead,
+  .stamp,
+  .hearts::before {
+    display: none;
+  }
+  .hud {
+    grid-auto-flow: column;
+    gap: 12px;
+  }
+  .hearts,
+  .count,
+  .shelf {
+    height: 32px;
+    border-bottom: 0;
+  }
+  .count,
+  .shelf {
+    font-size: 12px;
+  }
+  .rowLabel {
+    margin-right: 0;
+    font-size: 12px;
   }
   .hearts svg {
     width: 18px;
     height: 16px;
-  }
-  .miles {
-    padding: 0 0 0 10px;
-    border-top: 0;
-    border-left: 1px solid rgb(42 33 28 / 0.25);
-  }
-  .miles strong {
-    font-size: 1rem;
   }
   .longLabel {
     display: none;
@@ -231,7 +358,7 @@
 }
 
 .tilt {
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 0.9rem;
   font-family: var(--font-pixel);
   font-weight: 700;

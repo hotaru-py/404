@@ -131,7 +131,7 @@ export default function FinaleScene({ reduced, onDone }: SceneProps) {
   const [landed, setLanded] = useState(reduced);
 
   useEffect(() => {
-    document.documentElement.dataset.delivered = "true";
+    document.documentElement.dataset.delivered = "finale";
     return () => {
       delete document.documentElement.dataset.delivered;
     };
@@ -320,7 +320,7 @@ export default function FinaleScene({ reduced, onDone }: SceneProps) {
         <p className={styles.yayText}>Yay! We&rsquo;re going home!</p>
         <div className={styles.row}>
           <Link ref={homeRef} href="/" prefetch={false} className={styles.home}>
-            Home
+            Go to homepage
           </Link>
           <button type="button" className={styles.replay} onClick={onDone}>
             Replay

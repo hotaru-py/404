@@ -224,14 +224,14 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 48px 4px 28px;
+  gap: 24px 16px;
+  padding: 48px 4px 20px;
 }
 
 .pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 12px;
 }
 
 .pill {

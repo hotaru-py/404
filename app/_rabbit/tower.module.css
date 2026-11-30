@@ -51,6 +51,29 @@
 .hint[data-on] {
   opacity: 1;
 }
+/* Desktop: "… [SPACE] to drop" as an ink keycap; touch: words, since the Drop button is right there. */
+.hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 8px;
+}
+.fineOnly {
+  display: none;
+}
+@media (pointer: fine) and (min-width: 861px) {
+  .fineOnly {
+    display: inline-flex;
+  }
+  .coarseOnly {
+    display: none;
+  }
+  .hint {
+    padding: 4px 4px 4px 16px;
+    border-radius: 20px;
+  }
+}
 
 .meter {
   position: absolute;
@@ -98,6 +121,7 @@
   box-shadow: 0 5px 0 rgb(0 0 0 / 0.35);
   cursor: pointer;
 }
+.drop[data-down],
 .drop:active {
   transform: translateY(4px);
   box-shadow: 0 1px 0 rgb(0 0 0 / 0.35);

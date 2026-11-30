@@ -2,10 +2,30 @@
 
 import Matter from "matter-js";
 import { useEffect, useRef, useState } from "react";
+import { KeyPrompt, useKeyPrompt, type KeySource } from "./keycaps";
 import type { SceneProps } from "./experience";
 import { ALICE_TALL, drawInkAlice, paintInkAlice } from "./tower-alice";
 import paperStyles from "./prologue/prologue.module.css";
 import styles from "./tower.module.css";
+
+const DROP_KEYS = new Set([" ", "Enter", "ArrowDown", "s", "S"]);
+const DROP_CAPS = [{ id: "drop", glyph: "SPACE", wide: true }];
+const DROP_IDS = ["drop"] as const;
+/** Mirrors the drop keys onto the [SPACE] cap and the Drop button. */
+const dropSource: KeySource = (fn) => {
+  const on = (down: boolean) => (e: KeyboardEvent) => {
+    if (!DROP_KEYS.has(e.key) || e.repeat || (e.target as HTMLElement).closest("button, a, input")) return;
+    fn("drop", down);
+  };
+  const down = on(true);
+  const up = on(false);
+  window.addEventListener("keydown", down);
+  window.addEventListener("keyup", up);
+  return () => {
+    window.removeEventListener("keydown", down);
+    window.removeEventListener("keyup", up);
+  };
+};
 
 /*
  * Level 3, 1865 engraving: Tower of Tea. At the Mad Tea Party the little
@@ -110,6 +130,7 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dropRef = useRef<() => void>(() => {});
+  const prompt = useKeyPrompt(hostRef, DROP_IDS, dropSource);
   const [caption, setCaption] = useState<Line>(LINES.start);
   const [meter, setMeter] = useState({ pct: 0, text: "" });
   const [count, setCount] = useState<number | null>(null);
@@ -818,7 +839,11 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
           </span>
         </span>
         <span className={styles.hint} data-on={taught ? undefined : ""} aria-hidden="true">
-          The tea things swing by themselves · Space, tap or Drop to let go
+          The tea things swing by themselves
+          <span className={styles.fineOnly}>
+            <KeyPrompt caps={DROP_CAPS} label="to drop" state={prompt} tone="paper" />
+          </span>
+          <span className={styles.coarseOnly}>· tap or Drop to let go</span>
         </span>
       </div>
       {count !== null && (
@@ -840,7 +865,7 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
         then keep it steady for three seconds and she climbs through.
       </p>
       <div className={styles.pad}>
-        <button type="button" className={styles.drop} onClick={() => dropRef.current()} aria-label="Drop the swinging piece">
+        <button type="button" className={styles.drop} data-key="drop" onClick={() => dropRef.current()} aria-label="Drop the swinging piece">
           Drop
         </button>
       </div>

@@ -30,7 +30,7 @@ interface Props {
   onDone: () => void;
 }
 
-type Phase = "find" | "drink" | "portal" | "out";
+type Phase = "walk" | "find" | "drink" | "portal" | "out";
 
 export default function DrinkMe({ reduced, onSwap, onDone }: Props) {
   const alice = useRef<HTMLCanvasElement>(null);
@@ -38,8 +38,9 @@ export default function DrinkMe({ reduced, onSwap, onDone }: Props) {
   const lcd = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const raf = useRef(0);
-  const [phase, setPhase] = useState<Phase>("find");
-  const phaseRef = useRef<Phase>("find");
+  const spot = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState<Phase>(reduced ? "find" : "walk");
+  const phaseRef = useRef<Phase>(reduced ? "find" : "walk");
   const go = (p: Phase) => {
     phaseRef.current = p;
     setPhase(p);
@@ -94,7 +95,37 @@ export default function DrinkMe({ reduced, onSwap, onDone }: Props) {
     // the GameToy comes next: make sure it is on its way
     void import("./room-scene").catch(() => {});
     paint(ALICE_H);
-    const t = window.setTimeout(() => bottle.current?.focus({ preventScroll: true }), 900);
+    let t = 0;
+    const ready = () => {
+      if (phaseRef.current === "walk") go("find");
+      t = window.setTimeout(() => bottle.current?.focus({ preventScroll: true }), 120);
+    };
+    // She walks in from the left on her own: a paper-puppet waddle (rock, hop, squash).
+    const s = spot.current;
+    const a = alice.current;
+    if (phaseRef.current === "walk" && s && a) {
+      const from = -(s.getBoundingClientRect().left + a.getBoundingClientRect().width);
+      const dur = 2.6;
+      const t0 = performance.now();
+      const frame = (now: number) => {
+        if (phaseRef.current !== "walk") return;
+        const t = Math.min(1, (now - t0) / 1000 / dur);
+        const k = 1 - Math.pow(1 - t, 2);
+        const ph = (now - t0) / 1000 * Math.PI * 3.2 * (1 - t * 0.25);
+        const hop = t < 1 ? Math.abs(Math.sin(ph)) : 0;
+        s.style.translate = `${lerp(from, 0, k)}px ${-hop * 6}px`;
+        a.style.rotate = t < 1 ? `${Math.sin(ph) * 5 * (1 - t * t)}deg` : "0deg";
+        s.style.setProperty("--squash", String(1 - hop * 0.25));
+        if (t < 1) raf.current = requestAnimationFrame(frame);
+        else {
+          s.style.translate = "";
+          a.style.rotate = "";
+          ready();
+        }
+      };
+      s.style.translate = `${from}px 0`;
+      raf.current = requestAnimationFrame(frame);
+    } else ready();
     return () => {
       window.clearTimeout(t);
       cancelAnimationFrame(raf.current);
@@ -109,7 +140,12 @@ export default function DrinkMe({ reduced, onSwap, onDone }: Props) {
   }, [onSwap, onDone, reduced]);
 
   const drink = useCallback(() => {
-    if (phaseRef.current !== "find") return;
+    if (phaseRef.current === "walk") {
+      // impatient: she is at the table at once
+      cancelAnimationFrame(raf.current);
+      spot.current?.style.removeProperty("translate");
+      alice.current?.style.removeProperty("rotate");
+    } else if (phaseRef.current !== "find") return;
     go("drink");
     if (reduced) {
       paint(16);
@@ -174,7 +210,7 @@ export default function DrinkMe({ reduced, onSwap, onDone }: Props) {
   // Enter or Space drinks, even without finding the bottle first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (phaseRef.current !== "find") return;
+      if (phaseRef.current !== "find" && phaseRef.current !== "walk") return;
       if ((e.target as HTMLElement).closest("button, a")) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
@@ -208,7 +244,8 @@ export default function DrinkMe({ reduced, onSwap, onDone }: Props) {
           ))}
         </svg>
 
-        <div className={styles.aliceSpot} style={{ ["--feet" as string]: `${(1 - ALICE_FEET / ALICE_H) * 100}%` }}>
+        <div ref={spot} className={styles.aliceSpot} style={{ ["--feet" as string]: `${(1 - ALICE_FEET / ALICE_H) * 100}%` }}>
+          <div className={styles.shadow} aria-hidden="true" />
           <div ref={lcd} className={styles.lcd} aria-hidden="true" />
           <canvas ref={alice} className={styles.alice} data-pixel={phase !== "find" ? "" : undefined} aria-hidden="true" />
         </div>
@@ -230,17 +267,17 @@ export default function DrinkMe({ reduced, onSwap, onDone }: Props) {
             <path d="M30 26 q-14 14 -18 34" fill="none" stroke="#2a211c" strokeWidth="0.8" />
             <g transform="rotate(-8 12 66)">
               <rect x="0" y="58" width="34" height="18" fill="#fffaf0" stroke="#2a211c" strokeWidth="1" />
-              <text x="17" y="70.5" textAnchor="middle" className={styles.label}>DRINK ME</text>
+              <text x="17" y="70.5" textAnchor="middle" textLength="30" lengthAdjust="spacingAndGlyphs" className={styles.label}>DRINK ME</text>
             </g>
           </svg>
         </button>
       </div>
 
       <p className={styles.say} aria-live="polite">
-        <span className={paperStyles.sheet}>{phase === "find" ? LINES.find : LINES.drink}</span>
+        <span className={paperStyles.sheet}>{phase === "find" || phase === "walk" ? LINES.find : LINES.drink}</span>
       </p>
       <p className={styles.hint} data-on={phase === "find" ? "" : undefined} aria-hidden="true">
-        Click the bottle to drink it
+        Drink: tap the bottle or press Enter
       </p>
     </div>
   );

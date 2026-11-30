@@ -52,7 +52,7 @@
   left: 36%;
   bottom: 0;
   width: 0;
-  height: min(48vh, 420px);
+  height: min(48dvh, 420px);
 }
 .alice {
   position: absolute;
@@ -122,7 +122,7 @@
 .say {
   position: absolute;
   left: 50%;
-  top: max(84px, 12vh);
+  top: max(84px, 12dvh);
   translate: -50% 0;
   width: min(calc(100% - 32px), 36rem);
   margin: 0;

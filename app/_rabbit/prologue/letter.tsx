@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { forwardRef, useId } from "react";
+import { forwardRef, useId, useState } from "react";
 import { Crown } from "./crown";
 import styles from "./prologue.module.css";
 
@@ -67,6 +67,7 @@ interface LetterProps {
 export const Letter = forwardRef<HTMLDivElement, LetterProps>(function Letter({ path, net, onDown }, ref) {
   const offline = net === "offline";
   const canGo = net === "ready" || net === "slow";
+  const [name, setName] = useState("");
   return (
     <div ref={ref} className={styles.page} hidden>
       <div className={styles.letter}>
@@ -83,6 +84,26 @@ export const Letter = forwardRef<HTMLDivElement, LetterProps>(function Letter({ 
           <p className={styles.kicker}>By order of the Queen of Hearts</p>
           <h2 className={styles.title}>Return to sender</h2>
           <p className={styles.errline}>Error 404 · Page not found</p>
+          <label className={styles.nameRow}>
+            <span>Dear</span>
+            <input
+              className={styles.nameIn}
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={20}
+              placeholder="Wanderer"
+              aria-label="Your name (optional)"
+              autoComplete="off"
+              autoCapitalize="words"
+              spellCheck={false}
+              enterKeyHint="done"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+            />
+            <span aria-hidden="true">,</span>
+          </label>
           {offline ? (
             <p className={styles.copy}>
               This page has moved, and your connection dropped while we packed for the trip. The way home works

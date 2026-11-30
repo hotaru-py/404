@@ -26,11 +26,11 @@
 .set {
   position: absolute;
   left: 50%;
-  bottom: max(9vh, 64px);
+  bottom: max(9dvh, 64px);
   translate: -50% 0;
   width: min(92vw, 760px);
   aspect-ratio: 16 / 10;
-  max-height: 70vh;
+  max-height: 70dvh;
 }
 .heap {
   position: absolute;
@@ -42,7 +42,7 @@
 }
 .aliceSpot {
   position: absolute;
-  left: 31%;
+  left: 46%;
   bottom: 14%;
   width: 0;
   height: 74%;
@@ -57,6 +57,20 @@
   transform: translateX(-50%);
   transform-origin: 50% calc(100% - var(--feet));
   filter: drop-shadow(0 10px 10px rgb(0 0 0 / 0.45));
+}
+.shadow {
+  position: absolute;
+  left: 0;
+  bottom: -2%;
+  width: 90px;
+  height: 14px;
+  translate: -50% 50%;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.35);
+  transform: scaleX(var(--squash, 1));
+}
+.root:not([data-phase="walk"]):not([data-phase="find"]) .shadow {
+  opacity: 0;
 }
 .alice[data-pixel] {
   image-rendering: pixelated;
@@ -90,7 +104,7 @@
 .bottle {
   position: absolute;
   right: 17.5%;
-  bottom: 42%;
+  bottom: 22.5%;
   width: 7.5%;
   aspect-ratio: 60 / 100;
   padding: 0;
@@ -129,7 +143,7 @@
 .say {
   position: absolute;
   left: 50%;
-  top: max(84px, 12vh);
+  top: max(84px, 12dvh);
   translate: -50% 0;
   width: min(calc(100% - 32px), 34rem);
   margin: 0;

@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { SceneProps } from "./experience";
-import { HoldButton, useSteer } from "./steer";
+import { Arrow, KeyPrompt, useKeyPrompt } from "./keycaps";
+import { HoldButton, STEER_KEYS, useSteer, useSteerSource } from "./steer";
 import { disposeAll, fitTo, lowPower, makeRenderer, precompile, runLoop } from "./three-kit";
 import * as P from "./chute-paper";
 import styles from "./chute.module.css";
+import { ShelfCount } from "./chute-shelf-count";
 
 /*
  * Level 1, a paper theatre in 3D: Alice falling down the rabbit hole.
@@ -44,7 +46,10 @@ const JAR_LINES = [
   "Empty again! She tucked it into a cupboard as she fell past.",
   "Not a spoonful left. How very disappointing.",
 ];
-const HINT = "← → or A D to steer. Dodge the cards; take down the jars.";
+const STEER_CAPS = [
+  { id: "left", glyph: <Arrow dir={-1} />, corner: "A" },
+  { id: "right", glyph: <Arrow dir={1} />, corner: "D" },
+];
 
 interface Ledge {
   y: number;
@@ -98,7 +103,6 @@ const paperMat = (map: THREE.Texture, side: THREE.Side = THREE.FrontSide, color 
 export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const glRef = useRef<HTMLDivElement>(null);
-  const milesRef = useRef<HTMLElement>(null);
   const retryRef = useRef<() => void>(() => {});
   const tryAgainRef = useRef<HTMLButtonElement>(null);
   // The stage hands over a new onDone when it starts the next transition; keep
@@ -109,11 +113,14 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
   }, [onDone]);
   const steer = useSteer();
   const input = steer.input;
+  const prompt = useKeyPrompt(hostRef, STEER_KEYS, useSteerSource(input));
   const [note, setNote] = useState("Down, down, down.");
   const [hearts, setHearts] = useState(HEARTS);
   const [got, setGot] = useState(0);
   // one jar above the first shelf, two per floor
-  const totalJars = 1 + 2 * makeLedges(path).length;
+  const totalShelves = makeLedges(path).length; // one shelf per URL segment
+  const totalJars = 1 + 2 * totalShelves;
+  const [shelf, setShelf] = useState(0);
   const [state, setState] = useState<"play" | "won" | "over">("play");
 
   useEffect(() => {
@@ -276,6 +283,7 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
     const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
     const bookMats = [0, 1].map((i) => paperMat(P.texture(P.paintBookRow(13 + i * 17)), THREE.DoubleSide));
     const bookGeo = new THREE.PlaneGeometry(1.75, (1.75 * 168) / 512);
+    const tags: { mat: THREE.SpriteMaterial; th: number; w: number; phase: number }[] = [];
     for (const [i, l] of ledges.entries()) {
       const x0 = l.side < 0 ? l.x0 - 0.9 : l.x0;
       const x1 = l.side < 0 ? l.x1 : l.x1 + 0.9;
@@ -288,10 +296,15 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
       books.scale.x = l.side;
       books.castShadow = true;
       scene.add(books);
+      // a gift tag on a string, from a nail in the shelf front near the open end
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: lettered(() => P.paintTag(l.label)), alphaTest: 0.5, fog: false }));
-      tag.scale.set(1.6, 0.533, 1);
-      tag.position.set(-l.side * 0.9, l.y + 0.75, 0.6);
+      const tagW = 1.5;
+      tag.scale.set(tagW, (tagW * P.TAG.h) / P.TAG.w, 1);
+      tag.center.set(0.5, 1 - P.TAG.nailY / P.TAG.h); // pivot on the nail
+      tag.position.set((l.side < 0 ? l.x1 : l.x0) + l.side * 0.8, l.y - 0.1, 0.72);
+      tag.material.rotation = reduced ? 0.05 : 0;
       scene.add(tag);
+      tags.push({ mat: tag.material, th: 0, w: 0, phase: i * 1.3 });
     }
 
     // ---- the heap of sticks and dry leaves ----
@@ -391,7 +404,7 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
     let saidAt = -10;
     let jarLine = 0;
     let milestones = 0;
-    let shownMiles = -1;
+    let shownShelf = -1;
     const fallTotal = 2 - heapTop;
     const say = (line: string) => {
       saidAt = t;
@@ -456,6 +469,7 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
             if (y >= l.y && ny < l.y && overlaps(x, l)) {
               resting = i;
               squashAt = t;
+              tags[i].w += 0.8; // the shelf jolts and the tag swings
               say(`She landed on the ${l.label} shelf. Steer off the edge to keep falling.`);
               break;
             }
@@ -522,11 +536,12 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
         }
       }
 
-      // "I wonder how many miles I've fallen by this time?"
-      const miles = Math.round((Math.max(0, Math.min(1, (2 - y) / fallTotal)) * 4000) / 10) * 10;
-      if (miles !== shownMiles && milesRef.current) {
-        shownMiles = miles;
-        milesRef.current.textContent = `${miles.toLocaleString("en-GB")} miles`;
+      // which shelf she has reached: every shelf at or above her feet
+      let reached = 0;
+      for (const l of ledges) if (y <= l.y) reached++;
+      if (reached !== shownShelf) {
+        shownShelf = reached;
+        setShelf(reached);
       }
 
       // ---- Alice ----
@@ -576,6 +591,16 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
       fogCol.copy(fogTop).lerp(fogDeep, depth);
       hemi.intensity = 1.0 - depth * 0.45;
       key.intensity = 1.5 - depth * 0.6;
+
+      // the shelf tags: a damped pendulum, with a little sway in the draught
+      if (!reduced) {
+        const h = Math.min(dt, 1 / 30);
+        for (const g of tags) {
+          g.w += (-3.2 * 3.2 * g.th - 1.4 * g.w) * h;
+          g.th += g.w * h;
+          g.mat.rotation = g.th + Math.sin(t * 0.8 + g.phase) * 0.025;
+        }
+      }
 
       // the lamps sway in the draught as she passes; the nearest ones are lit
       for (const l of lamps) {
@@ -636,6 +661,17 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
         </p>
       </div>
       <div className={styles.ledger}>
+        <svg className={styles.inkDefs} aria-hidden="true" focusable="false">
+          <filter id="chute-ink" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" result="d" />
+            <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.7 1.3" result="m" />
+            <feComposite in="d" in2="m" operator="in" />
+          </filter>
+        </svg>
+        <p className={styles.cardHead} aria-hidden="true">
+          Borrower&rsquo;s card
+        </p>
         <div className={styles.hud} aria-label={`${hearts} hearts left, ${got} of ${totalJars} marmalade jars`} role="status">
           <span className={styles.hearts} aria-hidden="true">
             {Array.from({ length: HEARTS }, (_, i) => (
@@ -649,13 +685,24 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
             <span className={styles.shortLabel}>J</span>ars {got}/{totalJars}
           </span>
         </div>
-        <p className={styles.miles}>
-          <span className={styles.wonder}>&ldquo;I wonder how many miles I&rsquo;ve fallen by this time?&rdquo;</span>
-          <strong ref={milesRef}>0 miles</strong>
-          <span className={styles.latlong}>Latitude: rather. Longitude: quite.</span>
+        <ShelfCount at={shelf} of={totalShelves} />
+        <p className={styles.stamp} aria-hidden="true">
+          <span>Due back</span>
+          <strong>Never</strong>
         </p>
       </div>
-      {state === "play" && <p className={styles.hint}>{HINT}</p>}
+      <p className="visually-hidden">
+        Steer with the left and right arrow keys, or A and D. On a touch screen, hold the left or right button. Dodge
+        the cards; take down the jars.
+      </p>
+      {state === "play" && (
+        <>
+          <KeyPrompt caps={STEER_CAPS} label="to steer" state={prompt} className={styles.keys} />
+          <p className={styles.thumbLabel} data-thumblabel="" data-state={prompt} aria-hidden="true">
+            Hold to steer
+          </p>
+        </>
+      )}
       {state === "won" && (
         <div className={styles.thumpSlip} aria-hidden="true">
           <p className={styles.thump}>Thump! thump!</p>
@@ -675,9 +722,9 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
           </button>
         </div>
       )}
+      <HoldButton dir={-1} input={input} label="Steer left" className={styles.thumbL} />
+      <HoldButton dir={1} input={input} label="Steer right" className={styles.thumbR} />
       <div className={styles.pad}>
-        <HoldButton dir={-1} input={input} label="Steer left" />
-        <HoldButton dir={1} input={input} label="Steer right" />
         {steer.tiltSupported && (
           <button type="button" className={styles.tilt} aria-pressed={steer.tiltOn} onClick={steer.toggleTilt}>
             {steer.tiltOn ? "Tilt on" : "Tilt"}

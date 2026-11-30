@@ -1,68 +1,240 @@
-/* The 404 is one full-screen stage. The heading bar (server HTML) floats
-   above every scene; Skip sits bottom-left; scenes fill the stage. */
+/* The 404 is one full-screen stage. The way-home sign (server HTML) sits
+   above every scene; Skip level sits bottom-left; scenes fill the stage. */
 
 .page {
   min-height: 100dvh;
   background: #1a1220;
 }
 
-/* ---------- heading bar: always there, works without JS ---------- */
-.hud {
+/* ---------- the way home: one object, always there, works without JS ----------
+   In the storybook meadow it is a wooden signpost planted bottom-left.
+   Once Alice falls (and over the letter) the same link becomes a paper
+   luggage tag hanging on a string, top-left. One link, one name. */
+.sign {
   position: fixed;
   z-index: 40;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 4px 6px 10px 4px;
+  color: #2b180c;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  filter: drop-shadow(0 4px 3px rgb(42 33 28 / 0.35));
+}
+.post {
+  position: absolute;
+  z-index: -1;
+  left: 26px;
   top: 0;
-  left: 0;
-  right: 0;
+  bottom: 0;
+  width: 10px;
+  border-radius: 3px 3px 1px 1px;
+  background:
+    repeating-linear-gradient(180deg, rgb(70 40 18 / 0.25) 0 2px, transparent 2px 11px),
+    linear-gradient(90deg, #6b4423, #8a5a30 45%, #5a3819);
+}
+/* a tuft of grass where the post meets the meadow */
+.post::after {
+  content: "";
+  position: absolute;
+  left: -9px;
+  right: -9px;
+  bottom: -3px;
+  height: 9px;
+  border-radius: 50% 50% 0 0;
+  background: #5f7f3a;
+}
+.plank {
+  position: relative;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  padding: max(10px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 0
-    max(12px, env(safe-area-inset-left, 0px));
-  pointer-events: none;
-}
-.hud > * {
-  pointer-events: auto;
-}
-
-.tag {
-  margin: 0;
-  padding: 0.35em 0.8em;
-  font-family: var(--font-pixel);
-  font-size: clamp(0.7rem, 2.6vw, 0.9rem);
-  font-weight: 700;
-  line-height: 1.2;
-  min-width: 0;
-  color: #1a1220;
-  background: rgb(255 250 240 / 0.94);
-  border: 2px solid #1a1220;
-  border-radius: 999px;
-}
-
-.home {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 1rem;
-  font-family: var(--font-pixel);
-  font-size: clamp(0.78rem, 2.4vw, 0.95rem);
-  font-weight: 700;
-  color: var(--parcel-paper);
-  background: #1a1220;
-  border: 2px solid var(--parcel-paper);
-  border-radius: 999px;
-  text-decoration: none;
+  min-height: 34px;
+  padding: 0.3em 0.75em;
+  font-family: var(--font-engraved);
+  font-size: max(12px, 0.82rem);
+  line-height: 1.15;
   white-space: nowrap;
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(176deg, rgb(110 70 30 / 0.16) 0 1px, transparent 1px 7px),
+    linear-gradient(180deg, #e2bd84, #d3a566);
+  box-shadow:
+    inset 0 0 0 2px #5a3819,
+    inset 0 -3px 0 rgb(90 56 25 / 0.35);
+  rotate: -2.5deg;
 }
-.home:focus-visible,
+.plank:first-of-type {
+  letter-spacing: 0.02em;
+}
+/* the arrow plank points back the way you came: home */
+.arrow {
+  min-height: 44px;
+  padding: 0.35em 0.95em 0.35em 1.55em;
+  font-family: var(--font-display);
+  font-size: max(15px, 1rem);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  rotate: 1.5deg;
+  border-radius: 0 5px 5px 0;
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 16px 100%, 0 50%);
+  background:
+    repeating-linear-gradient(184deg, rgb(110 70 30 / 0.16) 0 1px, transparent 1px 7px),
+    linear-gradient(180deg, #e8c58e, #d6a96b);
+  box-shadow:
+    inset 0 -3px 0 rgb(90 56 25 / 0.35),
+    inset 0 2px 0 #5a3819,
+    inset 0 -2px 0 #5a3819,
+    inset -2px 0 0 #5a3819;
+}
+.forTag,
+.eyelet {
+  display: none;
+}
+.sign:hover .arrow {
+  translate: -3px 0;
+}
+.sign:focus-visible {
+  outline: 3px solid var(--strawberry-ink);
+  outline-offset: 2px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 6px var(--parcel-paper);
+}
+:global(html[data-delivered="true"]) .sign .arrow {
+  background: linear-gradient(180deg, #f3d9a8, #e5bd84);
+}
+
+@media (min-width: 900px) {
+  .plank {
+    font-size: 0.95rem;
+  }
+  .arrow {
+    min-height: 50px;
+    font-size: 1.15rem;
+  }
+}
+
+/* ---- the luggage tag: every scene after the meadow, and over the letter ---- */
+.page:has(.stage:not([data-scene="intro"])) .sign,
+.page:has([data-letter]) .sign {
+  top: env(safe-area-inset-top, 0px);
+  bottom: auto;
+  left: max(14px, env(safe-area-inset-left, 0px));
+  gap: 1px;
+  padding: 25px 11px 5px;
+  color: var(--strawberry-ink);
+  transform-origin: 50% 0;
+  animation: swing 1.6s cubic-bezier(0.36, 0, 0.3, 1) 0.2s both;
+}
+/* the card itself, with clipped top corners (on a layer, so focus rings aren't clipped) */
+.page:has(.stage:not([data-scene="intro"])) .sign::after,
+.page:has([data-letter]) .sign::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 8px 0 0;
+  background:
+    linear-gradient(var(--parcel-paper), var(--parcel-paper)) padding-box,
+    var(--wax-stamp);
+  border: 2px solid transparent;
+  border-radius: 0 0 6px 6px;
+  clip-path: polygon(0 100%, 0 12px, 12px 0, calc(100% - 12px) 0, 100% 12px, 100% 100%);
+}
+/* the string it hangs from */
+.page:has(.stage:not([data-scene="intro"])) .sign::before,
+.page:has([data-letter]) .sign::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 17px;
+  width: 2px;
+  translate: -50% 0;
+  background: #8c6a4a;
+}
+.page:has(.stage:not([data-scene="intro"])) .eyelet,
+.page:has([data-letter]) .eyelet {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 13px;
+  width: 9px;
+  height: 9px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: #1a1220;
+  box-shadow: 0 0 0 3px var(--wax-stamp);
+}
+.page:has(.stage:not([data-scene="intro"])) .post,
+.page:has([data-letter]) .post,
+.page:has(.stage:not([data-scene="intro"])) .forSign,
+.page:has([data-letter]) .forSign {
+  display: none;
+}
+.page:has(.stage:not([data-scene="intro"])) .forTag,
+.page:has([data-letter]) .forTag {
+  display: inline;
+}
+.page:has(.stage:not([data-scene="intro"])) .plank,
+.page:has([data-letter]) .plank {
+  min-height: 0;
+  padding: 0;
+  rotate: none;
+  clip-path: none;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  justify-self: center;
+}
+.page:has(.stage:not([data-scene="intro"])) .plank:first-of-type,
+.page:has([data-letter]) .plank:first-of-type {
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink-soft);
+}
+.page:has(.stage:not([data-scene="intro"])) .arrow,
+.page:has([data-letter]) .arrow {
+  min-height: 22px;
+  font-size: 15px;
+  line-height: 1.2;
+}
+.page:has(.stage:not([data-scene="intro"])) .sign:hover .arrow,
+.page:has([data-letter]) .sign:hover .arrow {
+  translate: none;
+}
+.page:has(.stage:not([data-scene="intro"])) .sign:focus-visible,
+.page:has([data-letter]) .sign:focus-visible {
+  outline-color: var(--parcel-paper);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #1a1220;
+}
+@keyframes swing {
+  0% {
+    rotate: 7deg;
+  }
+  30% {
+    rotate: -4deg;
+  }
+  55% {
+    rotate: 2deg;
+  }
+  78% {
+    rotate: -0.8deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+
 .skip:focus-visible {
   outline: 3px solid var(--parcel-paper);
   outline-offset: 3px;
-}
-:global(html[data-delivered="true"]) .home {
-  box-shadow: 0 0 0 4px var(--wax-stamp);
 }
 
 /* ---------- the stage ---------- */
@@ -257,9 +429,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .curtain {
-    transition-duration: 150ms;
+    transition-duration: 150ms !important;
   }
   .titlecard {
+    animation: none;
+  }
+  .sign,
+  .page:has(.stage:not([data-scene="intro"])) .sign,
+  .page:has([data-letter]) .sign {
     animation: none;
   }
 }

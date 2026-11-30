@@ -561,27 +561,61 @@ export function paintBookRow(seed: number): HTMLCanvasElement {
   );
 }
 
+/** The shelf's gift tag: canvas size, and the nail it hangs from (the sprite's pivot). */
+export const TAG = { w: 320, h: 224, nailY: 12 };
+
+/** Split a long segment at the hyphen nearest its middle; cut the middle of what still won't fit. */
+function tagLines(g: G, text: string, maxW: number): string[] {
+  g.font = `italic 46px ${fell()}`;
+  if (g.measureText(text).width <= maxW * 1.15) return [text];
+  const cuts = [...text.matchAll(/[-_.]/g)].map((m) => m.index! + 1).filter((i) => i > 1 && i < text.length - 1);
+  if (!cuts.length) return [text];
+  const mid = text.length / 2;
+  const at = cuts.reduce((best, i) => (Math.abs(i - mid) < Math.abs(best - mid) ? i : best));
+  const rest = text.slice(at);
+  g.font = `italic 30px ${fell()}`;
+  let second = rest;
+  for (let k = 1; k < rest.length / 2 - 2 && g.measureText(second).width > maxW; k++) {
+    const h = Math.floor(rest.length / 2);
+    second = rest.slice(0, h - k) + "…" + rest.slice(h + k);
+  }
+  return [text.slice(0, at), second];
+}
+
 export function paintTag(text: string): HTMLCanvasElement {
+  const { w, h, nailY } = TAG;
+  const cx = w / 2;
   return cutout(
-    384,
-    128,
+    w,
+    h,
     (g) => {
-      limb(g, "#9a6a43", 2, [[10, 8], [44, 52]]);
+      // the string, from the nail down to the eyelet
+      limb(g, "#9a6a43", 2, [[cx, nailY], [cx - 3, 44], [cx, 74]]);
+      // the gift tag: top corners clipped, hanging level from its eyelet
       ink(g, "#fbf3e1", () => {
-        g.moveTo(60, 22);
-        g.lineTo(366, 22);
-        g.lineTo(366, 110);
-        g.lineTo(60, 110);
-        g.lineTo(30, 80);
-        g.lineTo(30, 52);
+        g.moveTo(cx - 92, 58);
+        g.lineTo(cx + 92, 58);
+        g.lineTo(cx + 140, 98);
+        g.lineTo(cx + 140, 212);
+        g.lineTo(cx - 140, 212);
+        g.lineTo(cx - 140, 98);
         g.closePath();
       }, 3);
-      ink(g, "#e9dcc0", () => g.arc(48, 66, 7, 0, Math.PI * 2), 2);
+      ink(g, "#e9dcc0", () => g.arc(cx, 78, 7, 0, Math.PI * 2), 2);
+      // the nail's head, hammered into the shelf
+      const brass = g.createRadialGradient(cx - 2, nailY - 3, 1, cx, nailY, 9);
+      brass.addColorStop(0, "#f6dc8a");
+      brass.addColorStop(1, "#8a6420");
+      ink(g, brass, () => g.arc(cx, nailY, 8, 0, Math.PI * 2), 2);
       g.fillStyle = INK;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      const t = text.length > 16 ? text.slice(0, 15) + "…" : text;
-      fitText(g, t, 212, 68, 280, 50, "italic");
+      const lines = tagLines(g, text, 248);
+      if (lines.length === 1) fitText(g, lines[0], cx, 152, 252, 46, "italic");
+      else {
+        fitText(g, lines[0], cx, 128, 252, 34, "italic");
+        fitText(g, lines[1], cx, 174, 252, 34, "italic");
+      }
     },
     5,
     5,

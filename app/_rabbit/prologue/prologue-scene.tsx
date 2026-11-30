@@ -14,7 +14,6 @@ import {
   easeInOutCubic,
   easeInOutQuint,
   easeInOutSine,
-  easeOutBack,
   easeOutExpo,
   hash,
   hingeAt,
@@ -37,6 +36,14 @@ const LINES = [
   "Go on. Open it.",
 ];
 const SLOW_MS = 8000;
+const easeOutCubic = (x: number) => 1 - (1 - x) ** 3;
+/**
+ * The opening, in ms after mount: the drawing washes in from the pillar box,
+ * a quiet beat, the slot flap clacks twice, the letter pops out and drops to
+ * the grass, and the narrator's slip unrolls and types its first line.
+ */
+const INTRO = { wash: 1350, clack: 1800, drop: 2060, slip: 2860, done: 2960 } as const;
+const TYPE_PAUSE_MS = 380;
 
 type Phase = "scene" | "arrive" | "inspect" | "opening" | "page" | "tear";
 
@@ -69,7 +76,12 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
   const phaseRef = useRef<Phase>("scene");
 
   const [line, setLine] = useState(0);
-  const [typedLen, setTypedLen] = useState(Infinity);
+  const [typedLen, setTypedLen] = useState(reduced ? Infinity : 0);
+  const [slipIn, setSlipIn] = useState(reduced);
+  const [washing, setWashing] = useState(!reduced);
+  const introRef = useRef(!reduced);
+  const skipType = useRef(false);
+  const finishIntro = useRef<() => void>(() => {});
   const [phase, setPhaseState] = useState<Phase>("scene");
   const [letterOn, setLetterOn] = useState(false);
   const [net, setNet] = useState<Net>("loading");
@@ -83,6 +95,9 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
     const c = canvas.current!;
     const place = (l: PaperLayout) => {
       layout.current = l;
+      const [wx, wy] = l.toPx(PILLAR.cx, PILLAR.slotY);
+      host.current?.style.setProperty("--wx", `${wx.toFixed(1)}px`);
+      host.current?.style.setProperty("--wy", `${wy.toFixed(1)}px`);
       const s = slip.current;
       if (s) {
         const [ax, ay] = l.toPx(PILLAR.cx, PILLAR.top);
@@ -117,6 +132,42 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
       paper.current?.destroy();
       paper.current = null;
       cancelAnimationFrame(raf.current);
+    };
+  }, [reduced]);
+
+  /* ---- the opening: wash, beat, clack, the letter, the slip ---- */
+  useEffect(() => {
+    const p = paper.current;
+    if (!p) return;
+    if (reduced) {
+      introRef.current = false;
+      p.tweenEnv(1, 0);
+      return;
+    }
+    introRef.current = true;
+    p.wakeNow();
+    const timers: number[] = [];
+    const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+    at(INTRO.wash, () => setWashing(false));
+    at(INTRO.clack, () => p.clack());
+    at(INTRO.slip, () => setSlipIn(true));
+    at(INTRO.drop, () => p.drop());
+    at(INTRO.done, () => (introRef.current = false));
+    const finish = () => {
+      if (!introRef.current) return;
+      introRef.current = false;
+      skipType.current = true;
+      timers.forEach((t) => window.clearTimeout(t));
+      setWashing(false);
+      setSlipIn(true);
+      p.drop();
+    };
+    finishIntro.current = finish;
+    window.addEventListener("pointerdown", finish);
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      window.removeEventListener("pointerdown", finish);
+      finishIntro.current = () => {};
     };
   }, [reduced]);
 
@@ -173,41 +224,63 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
   /* ---- the narrator types each line ---- */
   useEffect(() => {
     const text = LINES[line];
-    if (reduced || line === 0) return;
+    if (reduced || (line === 0 && !slipIn)) return;
     let id = 0;
-    const t0 = performance.now();
+    const t0 = performance.now() + (line === 0 ? TYPE_PAUSE_MS : 0);
     const step = (now: number) => {
-      const n = Math.min(text.length, Math.floor((now - t0) / 34));
+      const skip = line === 0 && skipType.current;
+      const n = skip ? text.length : Math.max(0, Math.min(text.length, Math.floor((now - t0) / 34)));
       setTypedLen(n);
       if (n < text.length) id = requestAnimationFrame(step);
     };
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
-  }, [line, reduced]);
+  }, [line, reduced, slipIn]);
 
-  /* ---- the envelope flies off the grass to the middle of the page ---- */
+  /* ---- the same letter comes off the grass and up to your eyes ---- */
   const arrive = useCallback(() => {
     if (phaseRef.current !== "scene") return;
     setPhase("arrive");
     const wrap = envWrap.current!;
     const l = layout.current;
+    // the ground letter goes this frame; the envelope starts exactly where it lay
+    const from = paper.current?.take() ?? null;
     const set = (dx: number, dy: number, s: number, rot: number) => {
       wrap.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${s}) rotate(${rot}deg)`;
     };
     const done = () => {
+      wrap.style.opacity = "";
       set(0, 0, 1, -2);
       setPhase("inspect");
       requestAnimationFrame(() => envBtn.current?.focus({ preventScroll: true }));
     };
-    if (reduced || !l) return done();
-    const [px, py] = l.toPx(PILLAR.endX, PILLAR.endY);
-    const sx = px - l.width / 2;
-    const sy = py - l.height * 0.52;
+    if (reduced || !l || !from) {
+      if (!reduced) return done();
+      // reduced motion: no travel, a short fade in place
+      set(0, 0, 1, -2);
+      wrap.style.opacity = "0";
+      wrap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "ease-out" }).finished.then(done, done);
+      return;
+    }
+    const sx = from.x - l.width / 2;
+    const sy = from.y - l.height * 0.52;
+    // the layer is still hidden this frame, so size the envelope from its CSS: min(84vw, 460px)
+    const s0 = from.w / Math.min(window.innerWidth * 0.84, 460, l.width);
+    const LIFT = 120;
+    const GLIDE = 560;
+    const lift = 8;
+    set(sx, sy, s0, from.deg);
     const t0 = performance.now();
     const step = (now: number) => {
-      const p = clamp01((now - t0) / 750);
-      set(lerp(sx, 0, easeOutExpo(p)), lerp(sy, 0, easeOutExpo(p)), lerp(0.16, 1, easeOutBack(p, 1.1)), lerp(-10, -2, p));
-      if (p < 1) raf.current = requestAnimationFrame(step);
+      const t = now - t0;
+      if (t < LIFT) {
+        const u = easeOutCubic(t / LIFT);
+        set(sx, sy - lift * u, s0 * (1 + 0.06 * u), from.deg);
+      } else {
+        const u = easeOutCubic(clamp01((t - LIFT) / GLIDE));
+        set(lerp(sx, 0, u), lerp(sy - lift, 0, u), lerp(s0 * 1.06, 1, u), lerp(from.deg, -2, u));
+      }
+      if (t < LIFT + GLIDE) raf.current = requestAnimationFrame(step);
       else done();
     };
     raf.current = requestAnimationFrame(step);
@@ -220,32 +293,19 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
     setTypedLen(0);
     setLine(next);
     const p = paper.current;
-    if (next === 1) p?.tweenEnv(0.12, 600, 200);
-    if (next === 2) p?.tweenEnv(1, 1700, 100);
+    // the opening usually hands the letter over already; never pull it back up
+    const env = p?.state.env ?? 0;
+    if (next >= 1 && env <= 0) p?.drop(200);
     if (next === 3) {
       p?.setReady(true);
       if (document.activeElement === slip.current) requestAnimationFrame(() => hit.current?.focus({ preventScroll: true }));
     }
   }, [line, arrive]);
 
-  // Enter, Space or → turns the page too, without having to find the slip first.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (phaseRef.current !== "scene") return;
-      const t = e.target as HTMLElement;
-      if (t.closest("button, a, input, textarea, select")) return;
-      if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
-        e.preventDefault();
-        advance();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [advance]);
-
   /* ---- breaking the seal: one fixed timeline ---- */
   const showPage = useCallback(() => {
     cancelAnimationFrame(raf.current);
+    paper.current?.take();
     setLetterOn(true);
     setPhase("page");
     requestAnimationFrame(() => {
@@ -340,6 +400,33 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
     raf.current = requestAnimationFrame(step);
   }, [reduced, showPage]);
 
+  // Enter, Space or → turns the page too, without having to find the slip first.
+  // Esc skips the rest of the intro and opens the letter, so anyone skipping
+  // still reads what broke and how to leave.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && ["scene", "arrive", "inspect", "opening"].includes(phaseRef.current)) {
+        e.preventDefault();
+        showPage();
+        return;
+      }
+      if (phaseRef.current !== "scene") return;
+      if (introRef.current) {
+        // the first key during the opening skips it rather than turning a page
+        if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") e.preventDefault();
+        return finishIntro.current();
+      }
+      const t = e.target as HTMLElement;
+      if (t.closest("button, a, input, textarea, select")) return;
+      if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
+        e.preventDefault();
+        advance();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [advance, showPage]);
+
   /* ---- the tear: a ragged hole opens in the letter and you fall through ---- */
   const down = useCallback(() => {
     if (phaseRef.current !== "page") return;
@@ -405,8 +492,8 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
   const last = line === LINES.length - 1;
 
   return (
-    <div ref={host} className={styles.scene}>
-      <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
+    <div ref={host} className={styles.scene} data-letter={letterOn ? "" : undefined}>
+      <canvas ref={canvas} className={styles.canvas} data-wash={washing && !reduced ? "" : undefined} aria-hidden="true" />
 
       <button
         ref={slip}
@@ -414,12 +501,28 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
         className={styles.slip}
         onClick={advance}
         data-done={last ? "" : undefined}
+        data-intro={reduced ? undefined : slipIn ? "in" : "wait"}
         aria-label={last ? `${LINES[line]} Opens the letter.` : `${LINES[line]} Continue.`}
         hidden={layerOn}
       >
         <span className={styles.sheet}>
+          <svg className={styles.portrait} viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+            <rect x="7" y="0" width="2" height="1" fill="#2f5e45" />
+            <rect x="4" y="1" width="8" height="2" fill="#2f5e45" />
+            <rect x="3" y="3" width="10" height="2" fill="#2b2d42" />
+            <rect x="4" y="4" width="8" height="11" fill="#2f5e45" />
+            <rect x="4" y="4" width="2" height="11" fill="#4f8a64" />
+            <rect x="6" y="5" width="4" height="1" fill="#e0b040" />
+            <rect x="5" y="7" width="6" height="1" fill="#2b2d42" />
+            <rect x="6" y="9" width="4" height="3" fill="#fffcf2" />
+            <rect x="3" y="14" width="10" height="2" fill="#2b2d42" />
+          </svg>
+          <span className={styles.name} aria-hidden="true">
+            Post box
+          </span>
           <span className={styles.say} aria-hidden="true">
-            {reduced || line === 0 ? LINES[line] : LINES[line].slice(0, typedLen)}
+            {reduced ? LINES[line] : LINES[line].slice(0, typedLen)}
+            {!reduced && typedLen < LINES[line].length && <span className={styles.caret} />}
           </span>
           <span className={styles.more} aria-hidden="true">
             ▼
@@ -474,7 +577,7 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M0 100 L50 54 L100 100" fill="none" stroke="rgb(42 33 28 / 0.22)" strokeWidth="0.6" vectorEffect="non-scaling-stroke" />
               </svg>
-              <span className={styles.forWho}>For the Lost Visitor</span>
+              <span className={styles.forWho}>To the Wanderer</span>
             </span>
             <span ref={flap} className={styles.flap}>
               <span ref={(el) => { segs.current[0] = el; }} className={styles.seg}>

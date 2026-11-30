@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import type { KeySource } from "./keycaps";
 import styles from "./steer.module.css";
 
 /*
@@ -17,21 +18,38 @@ export interface SteerInput {
   release(dir: -1 | 1): void;
   setTilt(v: number): void;
   clear(): void;
+  /** Hear each press/release edge (for UI that mirrors the controls). */
+  subscribe(fn: (dir: -1 | 1, down: boolean) => void): () => void;
 }
 
 function createInput(): SteerInput {
   const held = new Set<number>();
   let tilt = 0;
+  const subs = new Set<(dir: -1 | 1, down: boolean) => void>();
+  const press = (d: -1 | 1) => {
+    if (held.has(d)) return;
+    held.add(d);
+    subs.forEach((f) => f(d, true));
+  };
+  const release = (d: -1 | 1) => {
+    if (!held.delete(d)) return;
+    subs.forEach((f) => f(d, false));
+  };
   return {
     read: () => Math.max(-1, Math.min(1, (held.has(1) ? 1 : 0) - (held.has(-1) ? 1 : 0) + tilt)),
-    press: (d) => void held.add(d),
-    release: (d) => void held.delete(d),
+    press,
+    release,
     setTilt: (v) => {
       tilt = Math.max(-1, Math.min(1, v));
     },
     clear: () => {
-      held.clear();
+      release(-1);
+      release(1);
       tilt = 0;
+    },
+    subscribe: (f) => {
+      subs.add(f);
+      return () => void subs.delete(f);
     },
   };
 }
@@ -100,12 +118,32 @@ export function useSteer() {
   return { input, tiltOn, tiltSupported, toggleTilt };
 }
 
+/** data-key ids shared by the keycap prompt and the hold buttons. */
+export const STEER_KEYS = ["left", "right"] as const;
+export const steerKey = (dir: -1 | 1) => (dir < 0 ? "left" : "right");
+
+/** Feeds useKeyPrompt from the steer input. */
+export function useSteerSource(input: SteerInput): KeySource {
+  return useCallback((fn: (id: string, down: boolean) => void) => input.subscribe((d, down) => fn(steerKey(d), down)), [input]);
+}
+
 /** Hold to steer. Keyboard activation gives a short nudge. */
-export function HoldButton({ dir, input, label }: { dir: -1 | 1; input: SteerInput; label: string }) {
+export function HoldButton({
+  dir,
+  input,
+  label,
+  className,
+}: {
+  dir: -1 | 1;
+  input: SteerInput;
+  label: string;
+  className?: string;
+}) {
   return (
     <button
       type="button"
-      className={styles.hold}
+      className={className ? `${styles.hold} ${className}` : styles.hold}
+      data-key={steerKey(dir)}
       aria-label={label}
       onPointerDown={(e) => {
         if (e.button !== 0) return;

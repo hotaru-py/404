@@ -1,0 +1,117 @@
+/* Engraved keycap prompt. Decorative; scenes position it via className.
+   Radii: cap 8px inside an 8px-padded plate, so the plate is 16px. */
+.prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 8px;
+  border-radius: 16px;
+  background: rgb(26 18 32 / 0.78);
+  box-shadow: 0 8px 16px rgb(0 0 0 / 0.32);
+  color: var(--parcel-paper);
+  --cap-line: var(--parcel-paper);
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  transition:
+    scale 320ms var(--ease-gentle),
+    opacity 320ms ease-out;
+}
+.prompt[data-state="settled"] {
+  scale: 0.72;
+  opacity: 0.6;
+}
+.prompt[data-state="settled"] .label {
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+}
+
+.caps {
+  display: flex;
+  gap: 8px;
+}
+
+/* The well: outlined, with an engraved hatch that shows once the face goes down. */
+.cap {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--cap-line);
+  border-radius: 8px;
+  background: repeating-linear-gradient(135deg, rgb(255 241 203 / 0.45) 0 1px, transparent 1px 4px);
+}
+.cap[data-wide] {
+  width: 96px;
+}
+.face {
+  position: absolute;
+  inset: -2px -2px auto -2px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--cap-line);
+  border-radius: 8px;
+  background: #1a1220;
+  color: var(--parcel-paper);
+  font: 700 0.875rem/1 var(--font-pixel);
+  letter-spacing: 0.04em;
+  transition:
+    translate 120ms ease-out,
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+.cap[data-down] .face {
+  translate: 0 6px;
+  background: var(--parcel-paper);
+  color: #1a1220;
+}
+.face svg {
+  width: 20px;
+  height: 20px;
+}
+.corner {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font: 700 0.75rem/1 var(--font-pixel);
+}
+
+.label {
+  font: italic 1.125rem/1 var(--font-engraved);
+  white-space: nowrap;
+  transition: opacity 200ms ease-out;
+}
+
+/* Ink on paper (tower). */
+.prompt[data-tone="paper"] {
+  background: #fffaf0;
+  box-shadow: none;
+  color: #2a211c;
+  --cap-line: #2a211c;
+}
+.prompt[data-tone="paper"] .cap {
+  background: repeating-linear-gradient(135deg, rgb(42 33 28 / 0.45) 0 1px, transparent 1px 4px);
+}
+.prompt[data-tone="paper"] .face {
+  background: #fffaf0;
+  color: #2a211c;
+}
+.prompt[data-tone="paper"] .cap[data-down] .face {
+  background: #2a211c;
+  color: #fffaf0;
+}
+
+/* No travel or scaling: the press is an instant fill swap, settling only fades. */
+@media (prefers-reduced-motion: reduce) {
+  .prompt,
+  .face,
+  .label {
+    transition: none;
+  }
+  .cap[data-down] .face {
+    translate: none;
+  }
+  .prompt[data-state="settled"] {
+    scale: none;
+  }
+}

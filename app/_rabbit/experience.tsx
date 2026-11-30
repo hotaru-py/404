@@ -12,7 +12,7 @@ import PrologueScene from "./prologue/prologue-scene";
  * The opening ships in the first chunk: no WebGL, so it paints at once and
  * still works if the connection drops. Each level is its own lazily loaded
  * chunk, fetched in the background while the narrator talks. The
- * server-rendered heading bar (404 message + home link) stays on top.
+ * server-rendered way-home sign (404 + home link) stays on top.
  */
 
 export interface SceneProps {
@@ -59,7 +59,7 @@ const BRIEFS: Partial<Record<Scene, { goal: string; controls: string[] }>> = {
   },
 };
 const SKIP_LABEL: Record<Scene, string | null> = {
-  intro: "Skip intro",
+  intro: null, // Esc jumps the narration straight to the letter instead (prologue-scene)
   chute: "Skip level",
   room: "Skip level",
   tower: "Skip level",
