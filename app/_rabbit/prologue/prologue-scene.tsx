@@ -54,6 +54,8 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
   const layout = useRef<PaperLayout | null>(null);
   const slip = useRef<HTMLButtonElement>(null);
   const hit = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLButtonElement>(null);
+  const [pops, setPops] = useState(0);
   const envWrap = useRef<HTMLDivElement>(null);
   const envBtn = useRef<HTMLButtonElement>(null);
   const flap = useRef<HTMLSpanElement>(null);
@@ -93,6 +95,12 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
         const y = Math.max(tall ? Math.min(ay - 14, sky) : ay - 14, 72 + h);
         s.style.left = `${x}px`;
         s.style.top = `${y - h}px`;
+      }
+      const pb = box.current;
+      if (pb) {
+        const [x0, y0] = l.toPx(PILLAR.cx - 62, PILLAR.top - 20);
+        const [x1, y1] = l.toPx(PILLAR.cx + 62, PILLAR.endY - 40);
+        Object.assign(pb.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
       }
       const b = hit.current;
       if (b) {
@@ -421,6 +429,26 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
       <p className="visually-hidden" aria-live="polite">
         {LINES[line]}
       </p>
+
+      {/* The pillar box itself is clickable: a knock pops a heart from the slot and moves the story on. */}
+      <button
+        ref={box}
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        className={styles.box}
+        onClick={() => {
+          setPops((n) => n + 1);
+          advance();
+        }}
+        hidden={layerOn}
+      >
+        {pops > 0 && (
+          <span key={pops} className={styles.pop}>
+            ♥
+          </span>
+        )}
+      </button>
 
       <button
         ref={hit}

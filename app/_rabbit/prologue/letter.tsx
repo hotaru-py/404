@@ -108,9 +108,6 @@ export const Letter = forwardRef<HTMLDivElement, LetterProps>(function Letter({ 
                 <button type="button" className={styles.btn} onClick={onDown} disabled={!canGo} data-primary="">
                   {canGo ? "Down the rabbit hole" : "Packing your bags…"}
                 </button>
-                <Link href="/" prefetch={false} className={`${styles.btn} ${styles.ghost}`}>
-                  Just take me home
-                </Link>
               </>
             )}
           </div>

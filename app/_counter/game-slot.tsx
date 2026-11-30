@@ -25,8 +25,16 @@ import styles from "./console.module.css";
 
 // B (left) and A (right), as on the console. Z/X are the classic emulator keys.
 const KEY_DIR: Record<string, -1 | 1> = {
-  ArrowLeft: -1, q: -1, Q: -1, z: -1, Z: -1,
-  ArrowRight: 1, e: 1, E: 1, x: 1, X: 1,
+  ArrowLeft: -1,
+  q: -1,
+  Q: -1,
+  z: -1,
+  Z: -1,
+  ArrowRight: 1,
+  e: 1,
+  E: 1,
+  x: 1,
+  X: 1,
 };
 
 function useMedia(query: string): boolean {
@@ -42,10 +50,14 @@ function useMedia(query: string): boolean {
 }
 
 const subscribeNever = () => () => {};
-const canTilt = () => "DeviceOrientationEvent" in window && window.matchMedia("(pointer: coarse)").matches;
+const canTilt = () =>
+  "DeviceOrientationEvent" in window &&
+  window.matchMedia("(pointer: coarse)").matches;
 
 type TiltState = "off" | "on" | "denied";
-type OrientationPermission = { requestPermission?: () => Promise<"granted" | "denied"> };
+type OrientationPermission = {
+  requestPermission?: () => Promise<"granted" | "denied">;
+};
 
 function decodePath(path: string): string {
   try {
@@ -83,7 +95,11 @@ export function GameSlot({
   const [delivered, setDelivered] = useState(false);
   const [tilt, setTilt] = useState<TiltState>("off");
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
-  const tiltSupported = useSyncExternalStore(subscribeNever, canTilt, () => false);
+  const tiltSupported = useSyncExternalStore(
+    subscribeNever,
+    canTilt,
+    () => false,
+  );
 
   // Zoom: the LCD becomes a full-viewport layer and the canvas FLIPs from its
   // old box to the new one, so the screen grows smoothly, then lands on a
@@ -101,7 +117,10 @@ export function GameSlot({
         const s = first.width / last.width;
         canvas.animate(
           [
-            { transformOrigin: "0 0", transform: `translate(${first.left - last.left}px, ${first.top - last.top}px) scale(${s})` },
+            {
+              transformOrigin: "0 0",
+              transform: `translate(${first.left - last.left}px, ${first.top - last.top}px) scale(${s})`,
+            },
             { transformOrigin: "0 0", transform: "none" },
           ],
           { duration: 560, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
@@ -110,7 +129,8 @@ export function GameSlot({
       if (!next) {
         autoZoomed.current = false;
         zoomBtnRef.current?.focus({ preventScroll: true });
-      } else if (yayHomeRef.current) yayHomeRef.current.focus({ preventScroll: true });
+      } else if (yayHomeRef.current)
+        yayHomeRef.current.focus({ preventScroll: true });
       else boxRef.current?.focus({ preventScroll: true });
     },
     [reduced],
@@ -147,7 +167,9 @@ export function GameSlot({
             autoZoomed.current = true;
             zoomToRef.current(true);
           } else {
-            requestAnimationFrame(() => yayHomeRef.current?.focus({ preventScroll: true }));
+            requestAnimationFrame(() =>
+              yayHomeRef.current?.focus({ preventScroll: true }),
+            );
           }
         },
         onReset: () => {
@@ -174,7 +196,12 @@ export function GameSlot({
     if (tilt !== "on") return;
     const onOrientation = (e: DeviceOrientationEvent) => {
       const angle = screen.orientation?.angle ?? 0;
-      const raw = angle === 90 ? e.beta : angle === 270 || angle === -90 ? -(e.beta ?? 0) : e.gamma;
+      const raw =
+        angle === 90
+          ? e.beta
+          : angle === 270 || angle === -90
+            ? -(e.beta ?? 0)
+            : e.gamma;
       const deg = raw ?? 0;
       const dead = 5;
       const v = Math.abs(deg) < dead ? 0 : (deg - Math.sign(deg) * dead) / 30;
@@ -192,7 +219,8 @@ export function GameSlot({
       setTilt("off");
       return;
     }
-    const DOE = window.DeviceOrientationEvent as unknown as OrientationPermission;
+    const DOE =
+      window.DeviceOrientationEvent as unknown as OrientationPermission;
     if (typeof DOE.requestPermission === "function") {
       try {
         if ((await DOE.requestPermission()) !== "granted") {
@@ -234,7 +262,11 @@ export function GameSlot({
         e.preventDefault();
         zoomToRef.current(false);
       } else if (e.key === "Tab" && layer) {
-        const items = Array.from(layer.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex="0"]'));
+        const items = Array.from(
+          layer.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), a[href], [tabindex="0"]',
+          ),
+        );
         if (!items.length) return;
         const firstItem = items[0];
         const lastItem = items[items.length - 1];
@@ -266,7 +298,10 @@ export function GameSlot({
       if (dir) {
         e.preventDefault();
         if (!e.repeat) c.press(dir);
-      } else if ((e.key === "Enter" || e.key === " ") && !target?.closest("button, a")) {
+      } else if (
+        (e.key === "Enter" || e.key === " ") &&
+        !target?.closest("button, a")
+      ) {
         e.preventDefault();
         c.advance();
       }
@@ -290,7 +325,11 @@ export function GameSlot({
     <div className={styles.deck}>
       <div className={styles.bezel}>
         <div className={styles.bezelTop}>
-          <span className={styles.led} data-on={ready ? "" : undefined} aria-hidden="true" />
+          <span
+            className={styles.led}
+            data-on={ready ? "" : undefined}
+            aria-hidden="true"
+          />
           <span>404 · Page moved</span>
         </div>
 
@@ -300,7 +339,13 @@ export function GameSlot({
             className={zoomed ? `${styles.lcd} ${styles.zoomed}` : styles.lcd}
             role={zoomed ? "dialog" : undefined}
             aria-modal={zoomed ? true : undefined}
-            aria-label={zoomed ? (delivered ? "Delivered" : "Zoomed game screen") : undefined}
+            aria-label={
+              zoomed
+                ? delivered
+                  ? "Delivered"
+                  : "Zoomed game screen"
+                : undefined
+            }
           >
             <div
               ref={boxRef}
@@ -311,11 +356,20 @@ export function GameSlot({
               aria-label="The tilted sorting room"
               aria-describedby="game-help"
             >
-              <canvas ref={canvasRef} className={styles.canvas} width={160} height={144} aria-hidden="true" />
+              <canvas
+                ref={canvasRef}
+                className={styles.canvas}
+                width={160}
+                height={144}
+                aria-hidden="true"
+              />
               {!ready && (
                 <p className={styles.booting}>
                   Insert cartridge…
-                  <noscript> This game needs JavaScript. The way home works without it.</noscript>
+                  <noscript>
+                    {" "}
+                    This game needs JavaScript. The way home works without it.
+                  </noscript>
                 </p>
               )}
             </div>
@@ -327,10 +381,18 @@ export function GameSlot({
                       Yay! We&rsquo;re going home!
                     </p>
                     <div className={styles.zoomActions}>
-                      <Link ref={yayHomeRef} href="/" className={styles.zoomHome}>
+                      <Link
+                        ref={yayHomeRef}
+                        href="/"
+                        className={styles.zoomHome}
+                      >
                         Home
                       </Link>
-                      <button type="button" className={styles.zoomExit} onClick={replay}>
+                      <button
+                        type="button"
+                        className={styles.zoomExit}
+                        onClick={replay}
+                      >
                         Replay
                       </button>
                     </div>
@@ -343,7 +405,11 @@ export function GameSlot({
                     </div>
                   </div>
                 )}
-                <button type="button" className={styles.zoomOut} onClick={() => zoomTo(false)}>
+                <button
+                  type="button"
+                  className={styles.zoomOut}
+                  onClick={() => zoomTo(false)}
+                >
                   Zoom out
                 </button>
               </>
@@ -367,11 +433,26 @@ export function GameSlot({
             Zoom
           </button>
           {tiltSupported && (
-            <button type="button" className={styles.pill} aria-pressed={tilt === "on"} onClick={toggleTilt} disabled={!ready}>
-              {tilt === "on" ? "Tilt on" : tilt === "denied" ? "No tilt" : "Tilt"}
+            <button
+              type="button"
+              className={styles.pill}
+              aria-pressed={tilt === "on"}
+              onClick={toggleTilt}
+              disabled={!ready}
+            >
+              {tilt === "on"
+                ? "Tilt on"
+                : tilt === "denied"
+                  ? "No tilt"
+                  : "Tilt"}
             </button>
           )}
-          <button type="button" className={styles.pill} onClick={() => ctrl.current?.reset()} disabled={!ready}>
+          <button
+            type="button"
+            className={styles.pill}
+            onClick={() => ctrl.current?.reset()}
+            disabled={!ready}
+          >
             Reset
           </button>
         </div>
@@ -388,9 +469,10 @@ export function GameSlot({
       </div>
 
       <p id="game-help" className="visually-hidden">
-        Alice fell into a sorting room that tipped over when your page moved. Turn the room with the left and right
-        arrow keys, or the B and A buttons, so gravity carries her into the cubby marked HOME. Enter skips dialogue.
-        The Just take me home link works at any time.
+        Alice fell into a sorting room that tipped over when your page moved.
+        Turn the room with the left and right arrow keys, or the B and A
+        buttons, so gravity carries her into the cubby marked HOME. Enter skips
+        dialogue. The Take me home link works at any time.
       </p>
       <p className="visually-hidden" aria-live="polite">
         {said}
@@ -424,8 +506,12 @@ function TurnButton({
       className={arrow ? `${styles.turn} ${styles.turnArrow}` : styles.turn}
       aria-label={
         arrow
-          ? dir < 0 ? "Turn the room left" : "Turn the room right"
-          : dir < 0 ? "B: turn the room left" : "A: turn the room right"
+          ? dir < 0
+            ? "Turn the room left"
+            : "Turn the room right"
+          : dir < 0
+            ? "B: turn the room left"
+            : "A: turn the room right"
       }
       disabled={disabled}
       onPointerDown={onDown}
@@ -438,8 +524,19 @@ function TurnButton({
       onContextMenu={(e) => e.preventDefault()}
     >
       {arrow ? (
-        <svg viewBox="0 0 24 24" aria-hidden="true" style={dir < 0 ? { transform: "scaleX(-1)" } : undefined}>
-          <path d="M4 12h15M13 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          style={dir < 0 ? { transform: "scaleX(-1)" } : undefined}
+        >
+          <path
+            d="M4 12h15M13 5l7 7-7 7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       ) : dir < 0 ? (
         "B"

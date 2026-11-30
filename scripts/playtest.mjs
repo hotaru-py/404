@@ -119,6 +119,21 @@ if (scenario === "all" || scenario === "intro") {
   await shot("intro-5-level1");
 }
 
+if (scenario === "box") {
+  // clicking the pillar box itself moves the narration on, and picks the letter up at the end
+  await viewport(1440, 900);
+  await go("/deep/missing/route");
+  await sleep(1500);
+  for (let i = 0; i < 4; i++) {
+    const r = await evaluate(`(() => { const b = document.querySelector('[class*="box"][aria-hidden]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: r[0], y: r[1], button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: r[0], y: r[1], button: "left", clickCount: 1 });
+    await sleep(i === 1 ? 2500 : 1200);
+    console.log(`box click ${i + 1}:`, await evaluate(`document.querySelector('[aria-live="polite"]')?.textContent`));
+  }
+  await shot("box-1");
+}
+
 if (scenario === "all" || scenario === "between") {
   // Drink Me (rabbit hole → GameToy) and Eat Me (GameToy → tower), each played with Enter.
   await viewport(1440, 900);

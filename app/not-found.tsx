@@ -18,7 +18,8 @@ import styles from "./_rabbit/experience.module.css";
 
 export const metadata: Metadata = {
   title: "Return to sender",
-  description: "This page has moved. Follow Alice down the rabbit hole and back home, or head straight there.",
+  description:
+    "This page has moved. Follow Alice down the rabbit hole and back home, or head straight there.",
 };
 
 export default function NotFound() {
@@ -27,14 +28,15 @@ export default function NotFound() {
       <header className={styles.hud}>
         <h1 className={styles.tag}>404 · This page has moved</h1>
         <Link href="/" prefetch={false} className={styles.home}>
-          Just take me home
+          Take me home
         </Link>
       </header>
 
       <p className="visually-hidden">
-        Error 404: the page you were looking for doesn&rsquo;t exist any more. A pillar box has a letter returned to
-        sender, and Alice has to carry it home through three short levels. You can skip any level, or use Just take
-        me home at any time.
+        Error 404: the page you were looking for doesn&rsquo;t exist any more. A
+        pillar box has a letter returned to sender, and Alice has to carry it
+        home through three short levels. You can skip any level, or use Just
+        take me home at any time.
       </p>
 
       <Experience />
@@ -44,10 +46,13 @@ export default function NotFound() {
           <div>
             <h2>This page has moved.</h2>
             <p>
-              Nobody lives at this address any more (error 404, page not found). The rabbit-hole game needs
-              JavaScript, but the way home doesn&rsquo;t.
+              Nobody lives at this address any more (error 404, page not found).
+              The rabbit-hole game needs JavaScript, but the way home
+              doesn&rsquo;t.
             </p>
-            <Link href="/" prefetch={false}>Just take me home</Link>
+            <Link href="/" prefetch={false}>
+              Just take me home
+            </Link>
           </div>
         </div>
       </noscript>

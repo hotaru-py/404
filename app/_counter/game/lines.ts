@@ -59,7 +59,7 @@ export const LINES = {
   won: [
     {
       who: "rabbit",
-      text: "Delivered! Now through the little door, quick, quick!",
+      text: "Delivered! Well done. Off she goes…",
     },
   ],
   reset: {
