@@ -1,4 +1,4 @@
-# 404-hax
+# Alice in 404-land
 
 Our entry for the haX.baby 404 Hackathon: a 404 page where a letter is returned to sender and Alice has to carry it home.
 
