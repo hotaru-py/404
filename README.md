@@ -2,6 +2,10 @@
 
 Our entry for the haX.baby 404 Hackathon: a 404 page where a letter is returned to sender and Alice has to carry it home.
 
+- **Live site:** https://404-hax.vercel.app/
+- **Broken-URL examples (real HTTP 404):** https://404-hax.vercel.app/this-does-not-exist and https://404-hax.vercel.app/deep/lost/page
+- **Team: The Mavericks:** `abd.builds` and `hotaru` (haX.baby handles)
+
 ## Setup
 
 Requires Node.js 22.13 or newer.
@@ -61,13 +65,13 @@ We picked the Cute world, the Pocket Post Office. The lost destination is the pa
 
 Every level can be skipped, and "Just take me home" is on screen throughout.
 
-We're a team of two: one designer-developer built the experience, and the other built evaluation agents that test it against the hackathon's criteria.
+Team: The Mavericks (`abd.builds`, `hotaru`).
 
 ## Credits
 
 - Fonts: [Fraunces](https://fonts.google.com/specimen/Fraunces), [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) and [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English), all under the SIL Open Font License, self-hosted through `next/font`.
 - Libraries: [three.js](https://threejs.org) (MIT) for the 3D scenes and [Matter.js](https://brm.io/matter-js/) (MIT) for the tea tower's physics.
-- Source material: Lewis Carroll's *Alice's Adventures in Wonderland* (1865) and John Tenniel's illustrations, both public domain. The quotes in the game are Carroll's. Every sprite, model and drawing is original, drawn in code; there are no image files. A film still was used only as a mood reference for the castle's shape.
+- Source material: Lewis Carroll's *Alice's Adventures in Wonderland* (1865) and John Tenniel's illustrations, both public domain. The quotes in the game are Carroll's. Every sprite, model and drawing is original, drawn in code; there are no image files.
 - The pillar box follows the public-domain 1866 Penfold design, with our own Queen of Hearts monogram in place of a royal cipher.
 
 ## AI disclosure
