@@ -1,4 +1,4 @@
-# Alice in 404-land
+# User in Wonderland
 
 > A returned letter, a lost page, and the long way home.
 
@@ -68,8 +68,6 @@ We picked the Cute world, the Pocket Post Office. The lost destination is the pa
 7. **Home:** fireworks, and Alice floats down under an umbrella.
 
 Every level can be skipped, and "Just take me home" is on screen throughout.
-
-Team: The Mavericks (`abd.builds`, `hotaru`).
 
 ## Credits
 
