@@ -72,7 +72,7 @@
   left: 60%;
   bottom: 0;
   width: min(22vw, 150px);
-  aspect-ratio: 100 / 70;
+  aspect-ratio: 1;
   padding: 0;
   border: 0;
   background: none;
@@ -112,10 +112,11 @@
     filter: drop-shadow(0 0 8px rgb(194 145 58 / 0.7));
   }
 }
-.currant {
+.tag {
   font-family: var(--font-engraved);
-  font-size: 10px;
-  fill: #3b1f1a;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  fill: #2a211c;
 }
 
 .say {

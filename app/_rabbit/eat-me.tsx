@@ -16,7 +16,7 @@ import styles from "./eat-me.module.css";
  */
 
 const LINES = {
-  land: "She landed on a tea table. Under it lay a very small cake, marked EAT ME in currants.",
+  land: "She landed on a tea table. On it lay a very small cake, with a label that said EAT ME.",
   grow: "“Curiouser and curiouser!” cried Alice. “Now I’m opening out like the largest telescope that ever was!”",
 };
 const STEPS = [16, 24, 40, 64, 96, ALICE_H];
@@ -279,11 +279,6 @@ export default function EatMe({ reduced, onSwap, onDone }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [eat]);
 
-  const pips = useMemo(() => {
-    const r = rng(9);
-    return "EAT ME".split("").flatMap((ch, i) => (ch === " " ? [] : [{ ch, x: 22 + i * 11 + r() * 2, y: 30 + r() * 3 }]));
-  }, []);
-
   return (
     <div className={styles.root} data-phase={phase}>
       <div className={styles.paper} aria-hidden="true" />
@@ -294,7 +289,7 @@ export default function EatMe({ reduced, onSwap, onDone }: Props) {
           <canvas ref={alice} className={styles.alice} data-pixel={phase === "land" ? "" : undefined} aria-hidden="true" />
         </div>
         <button ref={cake} type="button" className={styles.cake} onClick={eat} disabled={phase !== "land"} aria-label="Eat the little cake marked EAT ME" data-bites={bites}>
-          <svg viewBox="0 0 100 70" aria-hidden="true">
+          <svg viewBox="0 -30 100 100" aria-hidden="true">
             <ellipse cx="50" cy="60" rx="46" ry="8" fill="#fbf8f0" stroke={INK} strokeWidth="1.4" />
             <path d="M14 56 L14 34 Q50 22 86 34 L86 56 Q50 66 14 56 Z" fill="#f3e3c4" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
             <path d="M14 34 Q50 46 86 34" fill="none" stroke={INK} strokeWidth="1.2" />
@@ -303,11 +298,20 @@ export default function EatMe({ reduced, onSwap, onDone }: Props) {
                 <line key={i} x1={66 + i * 1.8} y1={40} x2={60 + i * 1.8} y2={58} />
               ))}
             </g>
-            {pips.map((p, i) => (
-              <text key={i} x={p.x} y={p.y + 14} className={styles.currant}>
-                {p.ch}
+            {/* currants dotted over the icing */}
+            <g fill="#3b1f1a">
+              {[[30, 33], [42, 30], [56, 31], [68, 34], [36, 38], [62, 38]].map(([x, y]) => (
+                <ellipse key={`${x}-${y}`} cx={x} cy={y} rx="1.8" ry="1.2" />
+              ))}
+            </g>
+            {/* the label, on a little pick stuck in the top */}
+            <line x1="50" y1="33" x2="50" y2="-2" stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
+            <g transform="rotate(-4 50 -14)">
+              <path d="M22 -26 H78 V-4 H22 Z" fill="#fffaf0" stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+              <text x="50" y="-10.5" textAnchor="middle" className={styles.tag}>
+                EAT ME
               </text>
-            ))}
+            </g>
           </svg>
         </button>
       </div>

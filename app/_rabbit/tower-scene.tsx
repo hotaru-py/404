@@ -3,15 +3,19 @@
 import Matter from "matter-js";
 import { useEffect, useRef, useState } from "react";
 import type { SceneProps } from "./experience";
-import { HoldButton, useSteer } from "./steer";
+import { ALICE_TALL, drawInkAlice, paintInkAlice } from "./tower-alice";
+import paperStyles from "./prologue/prologue.module.css";
 import styles from "./tower.module.css";
 
 /*
  * Level 3, 1865 engraving: Tower of Tea. At the Mad Tea Party the little
  * door is too high to reach, so Alice stacks the tea things to climb to it.
- * Pieces swing in from above; steer, then drop. Teapots carry the visitor's
- * URL segments, and deeper URLs put the door higher. Hold the stack steady
- * at the door's height for three seconds and Alice climbs through.
+ * Pieces sweep to and fro above the table on their own; the player only
+ * picks the moment to drop. Teapots carry the visitor's URL segments, and
+ * deeper URLs put the door higher. Alice (the inked paper
+ * cut-out Eat Me leaves on the table) hops up onto each piece as it settles;
+ * once she stands level with the door and the stack holds steady for three
+ * seconds, she hops to the floating tray and through the door.
  * Lines in quotes are Carroll's (1865, public domain).
  */
 
@@ -22,7 +26,7 @@ const WALL_X = 800;
 /** The floating tea tray, nearer the middle than the door: Alice's stepping stone to it.
  *  Drawn only (no physics), so drops pass behind it and can't be stacked on it. */
 const TRAY = { x: 610, w: 86, above: 82 };
-const HANG_Y = 70;
+const HANG_Y = 56;
 const HOLD_TO_WIN = 3;
 const INK = "#2b2320";
 const PAPER = "#f6eedb";
@@ -46,6 +50,10 @@ interface Piece {
   jitter: number[];
   /** Where the physics body's centre of mass sits inside the drawing's box. */
   offset: { x: number; y: number };
+  /** Seconds it has been at rest. */
+  still: number;
+  /** Checked once it first comes to rest: did it land on top of Alice's stair? */
+  judged: boolean;
 }
 
 /*
@@ -59,38 +67,53 @@ const OUTLINE: Partial<Record<Kind, { x: number; y: number }[]>> = {
   hat: [{ x: -41, y: -42 }, { x: 41, y: -42 }, { x: 54, y: 42 }, { x: -54, y: 42 }],
 };
 
-interface Hop {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  t0: number;
-  d: number;
-  lift: number;
-}
-
+type Line = readonly [string, string];
+const NAME: Record<Kind, string> = { saucer: "saucer", cup: "teacup", teapot: "teapot", sugar: "sugar bowl", hat: "Hatter’s hat" };
 const LINES = {
-  start: ["The Hatter", "“No room! No room!” Unless you build some. Stack the tea things up to the little door."],
+  start: ["The Hatter", "“No room! No room!” The little door is up on the wall. Drop the tea things into a stair and Alice will climb it."],
   drop: [
     ["The Hatter", "“Twinkle, twinkle, little bat!”"],
     ["The March Hare", "“Have some more tea.”"],
     ["The Hatter", "“Why is a raven like a writing-desk?”"],
     ["The Dormouse", "…and they drew all manner of things…"],
   ],
+  climb: (k: Kind): Line => ["", `Up she stepped, onto the ${NAME[k]}.`],
+  tumble: ["", "Down, down, down she came, back onto the table!"],
+  slip: ["", "Down she came, a step or two."],
   topple: ["The Hatter and the March Hare", "“No room! No room!” Down it all comes. Again!"],
-  stray: ["The March Hare", "“No room!” That one’s gone. Aim for the middle."],
+  stray: ["The March Hare", "“No room!” That one’s gone over the edge. Wait for the middle."],
+  miss: ["The March Hare", "“No room! No room!” he cried, and whisked it away. It must go on top of Alice’s stair."],
   near: ["Alice", "Nearly there. Hold steady…"],
   win: ["Alice", "Up I go, and through the little door!"],
 } as const;
+const CUP = SIZE.cup[1];
+/** How far below its physics outline's top a piece's drawn top is, where Alice stands. */
+const SURFACE: Record<Kind, number> = { saucer: 0, cup: 1, teapot: 4, sugar: 4, hat: 0 };
+/** Where Alice stands when Eat Me leaves her: the left end of the tea table. */
+const HOME = { x: TABLE.x - TABLE.w / 2 + 46, y: TABLE.y };
+
+interface Hop {
+  x0: number;
+  y0: number;
+  t0: number;
+  d: number;
+  lift: number;
+  fall: boolean;
+  /** Where she lands, read live so she lands on a piece even if it shifts. */
+  to: () => { x: number; y: number };
+  /** The piece she lands on (null: the table), or undefined for the tray and door. */
+  onto?: Piece | null;
+  land: () => void;
+}
 
 export default function TowerScene({ path, depth, reduced, onDone }: SceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dropRef = useRef<() => void>(() => {});
-  const steer = useSteer();
-  const input = steer.input;
-  const [caption, setCaption] = useState<readonly [string, string]>(LINES.start);
-  const [progress, setProgress] = useState(0);
+  const [caption, setCaption] = useState<Line>(LINES.start);
+  const [meter, setMeter] = useState({ pct: 0, text: "" });
+  const [count, setCount] = useState<number | null>(null);
+  const [taught, setTaught] = useState(false);
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -152,16 +175,18 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
     const pieces: Piece[] = [];
     let hanging: Piece | null = null;
     let hangX = 300;
+    let sweepDir = 1;
     let hangY = 360;
     let spawnAt = 0.4;
     let clock = 0;
     let toppleUntil = 0;
     let holdFor = 0;
     let won = false;
-    let climbT = 0;
+    let doorOpen = false;
     let lastCaptionAt = 0;
     let doneTimer = 0;
-    const say = (line: readonly [string, string]) => {
+    const art = paintInkAlice();
+    const say = (line: Line) => {
       setCaption(line);
       lastCaptionAt = clock;
     };
@@ -191,7 +216,7 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       Body.setStatic(body, true);
       const label = kind === "teapot" ? labels[teapots++ % labels.length] : "";
       const jitter = Array.from({ length: 24 }, () => (Math.random() - 0.5) * 1.6);
-      return { body, kind, label, jitter, offset };
+      return { body, kind, label, jitter, offset, still: 0, judged: false };
     };
     const spawn = () => {
       hanging = makePiece(SEQUENCE[seq++ % SEQUENCE.length]);
@@ -206,7 +231,6 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       pieces.push(hanging);
       hanging = null;
       spawnAt = clock + 0.9;
-      if (clock - lastCaptionAt > 4 && Math.random() < 0.45) say(LINES.drop[Math.floor(Math.random() * LINES.drop.length)]);
     };
     dropRef.current = drop;
 
@@ -216,33 +240,18 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       holdFor = 0;
     };
 
-    // ---- input: pointer drag to aim, tap to drop; Space / ↓ / S to drop ----
-    let pointerX: number | null = null;
-    let downAt = 0;
-    let downX = 0;
-    const toWorldX = (clientX: number) => (clientX - canvas.getBoundingClientRect().left - ox) / scale;
+    // ---- input: the piece sweeps by itself; the player only picks when to let go ----
     const onDown = (e: PointerEvent) => {
-      downAt = performance.now();
-      downX = e.clientX;
-      pointerX = toWorldX(e.clientX);
-    };
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType === "mouse" || e.buttons) pointerX = toWorldX(e.clientX);
-    };
-    const onUp = (e: PointerEvent) => {
-      if (performance.now() - downAt < 300 && Math.abs(e.clientX - downX) < 12) drop();
-      if (e.pointerType !== "mouse") pointerX = null;
+      if (e.button === 0 || e.pointerType !== "mouse") drop();
     };
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest("button, a")) return;
-      if (e.key === " " || e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
+      if ((e.target as HTMLElement).closest("button, a, input")) return;
+      if (e.key === " " || e.key === "Enter" || e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
         e.preventDefault();
         if (!e.repeat) drop();
       }
     };
     canvas.addEventListener("pointerdown", onDown);
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerup", onUp);
     window.addEventListener("keydown", onKey);
 
     // ---- drawing ----
@@ -387,53 +396,6 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       ctx.restore();
     };
 
-    const drawAlice = (x: number, y: number, s = 1, step = 0) => {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(s, s);
-      inkLine(1.4);
-      ctx.fillStyle = SHEET;
-      ctx.beginPath(); // legs
-      ctx.moveTo(-4, -12);
-      ctx.lineTo(-5 + Math.sin(step) * 3, 0);
-      ctx.moveTo(4, -12);
-      ctx.lineTo(5 - Math.sin(step) * 3, 0);
-      ctx.stroke();
-      ctx.beginPath(); // dress
-      ctx.moveTo(-6, -40);
-      ctx.lineTo(6, -40);
-      ctx.lineTo(15, -12);
-      ctx.lineTo(-15, -12);
-      ctx.closePath();
-      ctx.fillStyle = hatch;
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath(); // pinafore
-      ctx.moveTo(-4, -38);
-      ctx.lineTo(4, -38);
-      ctx.lineTo(9, -15);
-      ctx.lineTo(-9, -15);
-      ctx.closePath();
-      ctx.fillStyle = SHEET;
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath(); // hair
-      ctx.moveTo(-7, -50);
-      ctx.quadraticCurveTo(-12, -38, -8, -30);
-      ctx.moveTo(7, -50);
-      ctx.quadraticCurveTo(12, -38, 8, -30);
-      ctx.stroke();
-      ctx.beginPath(); // head
-      ctx.arc(0, -48, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.lineWidth = 2.4; // hair band
-      ctx.beginPath();
-      ctx.arc(0, -49, 7.5, Math.PI * 1.1, Math.PI * 1.9);
-      ctx.stroke();
-      ctx.restore();
-    };
-
     const drawWorld = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = PAPER;
@@ -453,7 +415,7 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       const dw = 46;
       const dh = 64;
       const dx = WALL_X + 30;
-      const open = won && hops.length > 0 && climbT > hops[hops.length - 1].t0;
+      const open = doorOpen;
       ctx.fillStyle = open ? INK : SHEET;
       ctx.beginPath();
       ctx.moveTo(dx, doorBottom);
@@ -539,14 +501,141 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
         ctx.stroke();
         drawPiece(hanging);
       }
+      // Alice last, always in front of the tea things
+      drawAliceNow();
+    };
 
-      // Alice: waits at the foot of the table, then climbs and goes through the door
-      if (!won) {
-        drawAlice(TABLE.x - TABLE.w / 2 - 34, TABLE.y + TABLE.h + 60, 1.1);
-      } else {
-        const a = aliceAt(climbT);
-        if (!a.gone) drawAlice(a.x, a.y, 1.1, a.air ? 0.6 : 0);
+    // ---- Alice: no physics, she stands on the highest settled piece ----
+    const al = { x: HOME.x, y: HOME.y, on: null as Piece | null, onY: HOME.y, onAngle: 0, hop: null as Hop | null, landAt: -9, gone: false, hops: 0 };
+    /** The body's top surface at x (its outline's highest edge there), in world units. */
+    const surfaceAt = (p: Piece, x: number) => {
+      const v = p.body.vertices;
+      let y = Infinity;
+      for (let i = 0; i < v.length; i++) {
+        const a = v[i];
+        const b = v[(i + 1) % v.length];
+        if ((x < a.x && x < b.x) || (x > a.x && x > b.x) || a.x === b.x) continue;
+        y = Math.min(y, a.y + ((x - a.x) / (b.x - a.x)) * (b.y - a.y));
       }
+      // drawn lids and knobs sit a touch below the outline's top corners
+      return (y === Infinity ? p.body.bounds.min.y : y) + SURFACE[p.kind];
+    };
+    /** Where her soles go on a piece: over its middle, kept inside its top surface. */
+    const topOf = (p: Piece | null) => {
+      if (!p) return HOME;
+      const { min, max } = p.body.bounds;
+      const inset = Math.min(16, (max.x - min.x) / 2 - 2);
+      const x = Math.max(min.x + inset, Math.min(max.x - inset, p.body.position.x));
+      return { x, y: surfaceAt(p, x) };
+    };
+    /** Has this piece gone from under her: taken away, sunk, or tipped over? */
+    const lost = (p: Piece | null, y: number, angle: number) =>
+      p !== null && (!pieces.includes(p) || p.body.bounds.min.y - y > 26 || Math.abs(p.body.angle - angle) > 0.6);
+    const hopTo = (to: () => { x: number; y: number }, land: () => void, opts: { fall?: boolean; delay?: number; onto?: Piece | null } = {}) => {
+      const b = to();
+      const dist = Math.hypot(b.x - al.x, b.y - al.y);
+      const fall = !!opts.fall;
+      al.hop = {
+        x0: al.x,
+        y0: al.y,
+        t0: clock + (opts.delay ?? 0),
+        d: reduced ? 0 : fall ? 0.45 + dist / 1600 : 0.34 + dist / 1500,
+        lift: fall ? 10 : 22 + Math.min(40, dist * 0.08),
+        fall,
+        to,
+        onto: opts.onto,
+        land,
+      };
+    };
+    const standOn = (p: Piece | null) => () => {
+      al.on = p;
+      const t = topOf(p);
+      al.onY = p ? p.body.bounds.min.y : t.y;
+      al.onAngle = p ? p.body.angle : 0;
+    };
+    /** The highest piece that has come to rest (or the table). */
+    const bestSpot = (except?: Piece | null): Piece | null => {
+      let best: Piece | null = null;
+      for (const p of pieces) {
+        if (p === except || p.still < 0.25 || p.body.position.y > TABLE.y + 10) continue;
+        if (!best || p.body.bounds.min.y < best.body.bounds.min.y) best = p;
+      }
+      return best;
+    };
+    const fallTo = (p: Piece | null) => {
+      const drop = topOf(p).y - al.y;
+      if (!won && drop > 40) say(p ? LINES.slip : LINES.tumble);
+      hopTo(() => topOf(p), standOn(p), { fall: true, onto: p });
+    };
+    /*
+     * A ballistic arc whose peak clears both the take-off and the landing tops,
+     * so she never cuts through a piece's side. The landing point is read live.
+     */
+    const arc = (h: Hop, u: number, b: { x: number; y: number }) => {
+      const peak = Math.min(h.y0, b.y) - h.lift;
+      const r0 = Math.sqrt(h.y0 - peak);
+      const r1 = Math.sqrt(b.y - peak);
+      const um = r0 / (r0 + r1);
+      const y = u < um ? peak + (h.y0 - peak) * (1 - u / um) ** 2 : peak + (b.y - peak) * ((u - um) / (1 - um)) ** 2;
+      return { x: h.x0 + (b.x - h.x0) * u, y };
+    };
+    const updateAlice = () => {
+      if (al.gone) return;
+      const h = al.hop;
+      if (h) {
+        // what she's hopping to went from under her: come down instead
+        if (h.onto && (!pieces.includes(h.onto) || (!h.fall && h.onto.body.speed > 1.5))) {
+          al.hop = null;
+          fallTo(bestSpot(h.onto));
+          return;
+        }
+        const u = h.d > 0 ? Math.max(0, Math.min(1, (clock - h.t0) / h.d)) : clock >= h.t0 ? 1 : 0;
+        const p = arc(h, u, h.to());
+        al.x = p.x;
+        al.y = p.y;
+        if (u >= 1) {
+          al.hop = null;
+          al.landAt = clock;
+          h.land();
+        }
+        return;
+      }
+      if (won) return;
+      if (lost(al.on, al.onY, al.onAngle)) {
+        fallTo(bestSpot(al.on));
+        return;
+      }
+      // feet glued to whatever she's standing on, as it shifts or wobbles
+      const here = topOf(al.on);
+      al.x = here.x;
+      al.y = here.y;
+      const best = bestSpot();
+      if (best && best !== al.on && topOf(best).y < here.y - 8) {
+        hopTo(() => topOf(best), standOn(best), { onto: best });
+        al.hops++;
+        if (al.hops === 1) setTaught(true);
+        if (al.hops <= 2 || clock - lastCaptionAt > 5 || Math.random() < 0.5) say(LINES.climb(best.kind));
+        else say(LINES.drop[Math.floor(Math.random() * LINES.drop.length)]);
+      }
+    };
+    const drawAliceNow = () => {
+      if (al.gone) return;
+      const h = al.hop;
+      const air = !!h && clock >= h.t0 && h.d > 0;
+      let sx = 1;
+      let sy = 1;
+      const k = (clock - al.landAt) / 0.22;
+      if (!reduced && k >= 0 && k < 1) {
+        const s = Math.sin(Math.PI * k);
+        sy = 1 - 0.12 * s;
+        sx = 1 + 0.07 * s;
+      }
+      let turn = 0;
+      if (h && h.fall && air) {
+        const u = Math.min(1, (clock - h.t0) / h.d);
+        turn = Math.sin(Math.PI * u) * 0.7 * (h.to().x < h.x0 ? -1 : 1);
+      }
+      drawInkAlice(ctx, air ? art.air : art.stand, al.x, al.y, sx, sy, turn);
     };
 
     // ---- loop ----
@@ -555,52 +644,12 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
     let acc = 0;
     let stackTop = TABLE.y;
     let nearSaid = false;
-    let hops: Hop[] = [];
-    const ALICE_HOME = { x: TABLE.x - TABLE.w / 2 - 34, y: TABLE.y + TABLE.h + 60 };
+    let shownText = "";
+    let shownPct = -1;
+    let shownCount: number | null = null;
     const DOOR_X = WALL_X + 30 + 23;
-    /** Floor, table edge, the top of each piece (lowest first), then a leap to the door's ledge. */
-    const planHops = (): Hop[] => {
-      const pts = [ALICE_HOME, { x: TABLE.x - TABLE.w / 2 + 22, y: TABLE.y }];
-      const tops = pieces
-        .map((p) => ({ x: p.body.position.x, y: p.body.bounds.min.y }))
-        .sort((a, b) => b.y - a.y);
-      let lastY = TABLE.y;
-      for (const t of tops) {
-        if (t.y < lastY - 12) {
-          pts.push(t);
-          lastY = t.y;
-        }
-      }
-      pts.push({ x: TRAY.x, y: doorBottom - TRAY.above });
-      pts.push({ x: DOOR_X, y: doorBottom });
-      const out: Hop[] = [];
-      let t0 = 0.5; // a moment to look up first
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        const dist = Math.hypot(b.x - a.x, b.y - a.y);
-        const leap = i === pts.length - 2;
-        const d = 0.34 + dist / (leap ? 900 : 1400);
-        out.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, t0, d, lift: 26 + dist * (leap ? 0.32 : 0.12) });
-        t0 += d + 0.12;
-      }
-      return out;
-    };
-    /** Alice's feet at time t of her climb, and whether she's in the air. */
-    const aliceAt = (t: number): { x: number; y: number; air: boolean; gone: boolean } => {
-      if (!hops.length) return { ...ALICE_HOME, air: false, gone: false };
-      for (const h of hops) {
-        if (t < h.t0) return { x: h.x0, y: h.y0, air: false, gone: false };
-        if (t <= h.t0 + h.d) {
-          const u = (t - h.t0) / h.d;
-          const y = h.y0 + (h.y1 - h.y0) * u - Math.sin(Math.PI * u) * h.lift;
-          return { x: h.x0 + (h.x1 - h.x0) * u, y, air: true, gone: false };
-        }
-      }
-      const end = hops[hops.length - 1];
-      return { x: end.x1, y: end.y1, air: false, gone: t > end.t0 + end.d + 0.5 };
-    };
-    let lastShown = 0;
+    const TRAY_SPOT = () => ({ x: TRAY.x, y: doorBottom - TRAY.above });
+    const DOOR_SPOT = () => ({ x: DOOR_X, y: doorBottom });
     const loop = (ts: number) => {
       raf = requestAnimationFrame(loop);
       const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0;
@@ -609,13 +658,29 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       clock += dt;
 
       if (!won) {
-        if (!hanging && clock >= spawnAt && clock >= toppleUntil) spawn();
+        // Level with the door: nothing more to drop, just hold steady.
+        const atDoor = !al.hop && al.on !== null && al.y <= doorBottom + 6;
+        if (atDoor && hanging) {
+          Composite.remove(engine.world, hanging.body);
+          hanging = null;
+        }
+        if (!hanging && !atDoor && clock >= spawnAt && clock >= toppleUntil) spawn();
         if (hanging) {
-          if (pointerX !== null) hangX += (pointerX - hangX) * Math.min(1, dt * 12);
-          else hangX += input.read() * 380 * dt;
-          const half = SIZE[hanging.kind][0] / 2;
-          hangX = Math.max(TABLE.x - TABLE.w / 2 + half - 30, Math.min(TABLE.x + TABLE.w / 2 - half + 30, hangX));
-          const wantY = Math.max(HANG_Y, Math.min(400, stackTop - 130));
+          // a steady ping-pong sweep over the table, a little quicker as she climbs
+          const [hw, hh] = SIZE[hanging.kind];
+          const lo = TABLE.x - TABLE.w / 2 + hw / 2 - 20;
+          const hi = TABLE.x + TABLE.w / 2 - hw / 2 + 20;
+          const climbed = Math.max(0, Math.min(1, (TABLE.y - al.y) / (TABLE.y - doorBottom)));
+          hangX += sweepDir * (150 + 90 * climbed) * (reduced ? 0.55 : 1) * dt;
+          if (hangX > hi) {
+            hangX = hi;
+            sweepDir = -1;
+          } else if (hangX < lo) {
+            hangX = lo;
+            sweepDir = 1;
+          }
+          // swing clear above Alice's head
+          const wantY = Math.max(HANG_Y, Math.min(400, Math.min(stackTop, al.y) - ALICE_TALL - 22 - hh / 2));
           hangY += (wantY - hangY) * Math.min(1, dt * 4);
           Body.setPosition(hanging.body, { x: hangX, y: hangY });
           Body.setAngle(hanging.body, 0);
@@ -633,12 +698,12 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       // Off the table: one stray piece just goes; two or more is a collapse, start again.
       const fallen = won ? [] : pieces.filter((p) => p.body.position.y > WH + 60);
       if (fallen.length >= 2) {
-        say(LINES.topple);
+        if (clock - lastCaptionAt > 1.2) say(LINES.topple);
         resetStack();
         toppleUntil = clock + 1.2;
         nearSaid = false;
       } else if (fallen.length === 1) {
-        say(LINES.stray);
+        if (clock - lastCaptionAt > 1.2) say(LINES.stray);
         Composite.remove(engine.world, fallen[0].body);
         pieces.splice(pieces.indexOf(fallen[0]), 1);
       }
@@ -648,10 +713,29 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       let steady = pieces.length > 0;
       for (const p of pieces) {
         stackTop = Math.min(stackTop, p.body.bounds.min.y);
-        if (!p.body.isSleeping && (p.body.speed > 0.08 || Math.abs(p.body.angularSpeed) > 0.005)) steady = false;
+        const rest = p.body.isSleeping || (p.body.speed < 0.08 && Math.abs(p.body.angularSpeed) < 0.005);
+        p.still = rest ? p.still + dt : 0;
+        if (!rest) steady = false;
       }
-      const reached = stackTop <= doorBottom + 6;
+      // A piece that comes to rest below Alice's spot missed her stair: whisk it away, so
+      // the table never silts up with stray tea things.
       if (!won) {
+        const level = al.hop ? al.hop.to().y : al.y;
+        for (const p of [...pieces]) {
+          if (p.judged || p.still < 0.25) continue;
+          p.judged = true;
+          if (p !== al.on && p !== al.hop?.onto && topOf(p).y >= level - 8) {
+            Composite.remove(engine.world, p.body);
+            pieces.splice(pieces.indexOf(p), 1);
+            say(LINES.miss);
+          }
+        }
+      }
+      updateAlice();
+
+      if (!won) {
+        const standing = !al.hop && al.on !== null;
+        const reached = standing && al.y <= doorBottom + 6;
         if (reached && steady) {
           holdFor += dt;
           if (!nearSaid) {
@@ -659,12 +743,23 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
             nearSaid = true;
           }
         } else holdFor = 0;
-        const pct = Math.round(Math.min(1, (TABLE.y - stackTop) / (TABLE.y - doorBottom)) * 100);
-        // only re-render when the shown value changes (whole percent, or half-second steps while holding)
-        const shown = reached && steady ? 100 + Math.floor(Math.min(HOLD_TO_WIN, holdFor) * 2) / 2 : pct;
-        if (shown !== lastShown) {
-          lastShown = shown;
-          setProgress(shown);
+        const feet = al.hop ? al.hop.to().y : al.y;
+        const pct = Math.round(Math.max(0, Math.min(1, (TABLE.y - feet) / (TABLE.y - doorBottom))) * 100);
+        const short = Math.ceil(Math.max(0, feet - doorBottom - 6) / CUP);
+        const text = reached
+          ? "Level with the door. Hold steady!"
+          : short <= 0
+            ? "Alice is nearly level with the door"
+            : `Alice is ${short === 1 ? "a teacup" : `${short} teacups`} below the door`;
+        if (text !== shownText || pct !== shownPct) {
+          shownText = text;
+          shownPct = pct;
+          setMeter({ pct, text });
+        }
+        const n = holdFor > 0 ? Math.max(1, Math.ceil(HOLD_TO_WIN - holdFor)) : null;
+        if (n !== shownCount) {
+          shownCount = n;
+          setCount(n);
         }
         if (holdFor >= HOLD_TO_WIN) {
           won = true;
@@ -673,13 +768,24 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
             hanging = null;
           }
           for (const p of pieces) Body.setStatic(p.body, true);
-          hops = planHops();
-          setProgress(200);
-          const total = hops.length ? hops[hops.length - 1].t0 + hops[hops.length - 1].d : 0;
+          setCount(null);
+          setMeter({ pct: 100, text: "Up she goes!" });
           say(LINES.win);
-          doneTimer = window.setTimeout(onDone, ((total + 1.3) / (reduced ? 2.5 : 1)) * 1000);
+          // a moment to look up, onto the tray, then a leap through the door
+          hopTo(TRAY_SPOT, () => {
+            hopTo(
+              DOOR_SPOT,
+              () => {
+                doneTimer = window.setTimeout(() => {
+                  al.gone = true;
+                  doneTimer = window.setTimeout(onDone, reduced ? 300 : 800);
+                }, reduced ? 300 : 450);
+              },
+              { delay: reduced ? 0.5 : 0.15 },
+            );
+          }, { delay: reduced ? 0.5 : 0.35 });
         }
-      } else climbT += dt * (reduced ? 2.5 : 1);
+      } else if (al.hop && al.hop.to === DOOR_SPOT && clock >= al.hop.t0) doorOpen = true;
 
       drawWorld();
     };
@@ -690,49 +796,53 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       clearTimeout(doneTimer);
       ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerup", onUp);
-      window.removeEventListener("keydown", onKey);
+        window.removeEventListener("keydown", onKey);
       Composite.clear(engine.world, false);
       Engine.clear(engine);
     };
-  }, [path, depth, reduced, onDone, input]);
+  }, [path, depth, reduced, onDone]);
 
-  const holding = progress > 100;
-  const countdown = holding && progress < 200 ? Math.max(1, Math.ceil(HOLD_TO_WIN - (progress - 100))) : null;
   return (
     <div ref={hostRef} className={styles.scene}>
       <canvas
         ref={canvasRef}
         className={styles.canvas}
         role="img"
-        aria-label="An engraving-style tea table with a little door high on the wall. Tea things swing in from above to be stacked into a tower."
+        aria-label="An engraving-style tea table with a little door high on the wall. Alice stands on the table; tea things sweep to and fro above it, to be dropped into a stair for her. Click or tap to drop."
       />
-      <div className={styles.caption} aria-live="polite">
-        <span className={styles.who}>{caption[0]}</span> <span>{caption[1]}</span>
-      </div>
-      {countdown !== null && (
-        <div className={styles.countdown} role="timer" aria-live="assertive" aria-label={`Hold steady: ${countdown}`}>
-          <span key={countdown} className={styles.countNum}>
-            {countdown}
+      <div className={styles.say} aria-live="polite">
+        <span className={paperStyles.sheet}>
+          <span>
+            {caption[0] && <span className={styles.who}>{caption[0]}: </span>}
+            {caption[1]}
           </span>
-          <span className={styles.countLabel}>Hold steady…</span>
+        </span>
+        <span className={styles.hint} data-on={taught ? undefined : ""} aria-hidden="true">
+          The tea things swing by themselves · Space, tap or Drop to let go
+        </span>
+      </div>
+      {count !== null && (
+        <div className={styles.countdown} role="timer" aria-live="assertive" aria-label={`Hold steady: ${count}`}>
+          <span key={count} className={styles.countNum}>
+            {count}
+          </span>
+          <span className={styles.countLabel}>Hold steady!</span>
         </div>
       )}
       <div className={styles.meter} aria-hidden="true">
-        <span style={{ width: `${Math.min(100, progress)}%` }} />
-        <em>{progress >= 200 ? "Up she goes!" : holding ? `Hold steady… ${Math.max(0, Math.ceil(HOLD_TO_WIN - (progress - 100)))}` : `${Math.min(100, progress)}% of the way up`}</em>
+        <span style={{ width: `${meter.pct}%` }} />
+        <em>{meter.text}</em>
       </div>
       <p className="visually-hidden">
-        Move the swinging piece with the left and right arrow keys, or drag. Press Space or the Drop button to let go.
-        Build the tower up to the dashed line and keep it steady for three seconds.
+        A piece of the tea things sweeps left and right above the table by itself. Press Space, Enter or the Drop
+        button, or tap the picture, to let it go.
+        Alice hops up onto each piece once it settles. Build her a stair up to the dashed line by the little door,
+        then keep it steady for three seconds and she climbs through.
       </p>
       <div className={styles.pad}>
-        <HoldButton dir={-1} input={input} label="Move left" />
-        <button type="button" className={styles.drop} onClick={() => dropRef.current()}>
+        <button type="button" className={styles.drop} onClick={() => dropRef.current()} aria-label="Drop the swinging piece">
           Drop
         </button>
-        <HoldButton dir={1} input={input} label="Move right" />
       </div>
     </div>
   );
