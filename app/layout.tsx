@@ -18,14 +18,14 @@ const pixelify = Pixelify_Sans({
   display: "swap",
 });
 
-// Engraving-era type for the Queen's letter and level 3.
+// Engraving-era type: the storybook opening's narrator and letter, and level 3.
+// Preloaded because the 404's first screen speaks in it.
 const fell = IM_Fell_English({
   variable: "--font-fell",
   subsets: ["latin"],
   weight: "400",
   style: ["normal", "italic"],
   display: "swap",
-  preload: false,
 });
 
 export const metadata: Metadata = {

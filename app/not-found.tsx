@@ -32,7 +32,7 @@ export default function NotFound() {
       </header>
 
       <p className="visually-hidden">
-        Error 404: the page you were looking for doesn&rsquo;t exist any more. A mailbox has a letter returned to
+        Error 404: the page you were looking for doesn&rsquo;t exist any more. A pillar box has a letter returned to
         sender, and Alice has to carry it home through three short levels. You can skip any level, or use Just take
         me home at any time.
       </p>

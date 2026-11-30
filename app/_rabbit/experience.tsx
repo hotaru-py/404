@@ -3,14 +3,16 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import styles from "./experience.module.css";
+import PrologueScene from "./prologue/prologue-scene";
 
 /*
  * The whole 404 journey, back through 160 years of Alice:
- *   opening (film-lit 3D) → level 1 chute (3D) → level 2 room (8-bit)
- *   → level 3 tower (1865 engraving) → finale (all three at once).
- * Each scene is its own lazily loaded chunk, so three.js and Matter.js
- * download only when their scene starts. The server-rendered heading bar
- * (404 message + home link) stays on top of every scene.
+ *   opening (a moving storybook page) → level 1 rabbit hole (3D paper theatre)
+ *   → level 2 room (8-bit) → level 3 tower (1865 engraving) → finale.
+ * The opening ships in the first chunk: no WebGL, so it paints at once and
+ * still works if the connection drops. Each level is its own lazily loaded
+ * chunk, fetched in the background while the narrator talks. The
+ * server-rendered heading bar (404 message + home link) stays on top.
  */
 
 export interface SceneProps {
@@ -24,7 +26,6 @@ function Loading() {
   return <p className={styles.loading}>Loading…</p>;
 }
 
-const Intro = dynamic(() => import("./intro-scene"), { ssr: false, loading: Loading });
 const Chute = dynamic(() => import("./chute-scene"), { ssr: false, loading: Loading });
 const Room = dynamic(() => import("./room-scene"), { ssr: false, loading: Loading });
 const Tower = dynamic(() => import("./tower-scene"), { ssr: false, loading: Loading });
@@ -34,7 +35,7 @@ type Scene = "intro" | "chute" | "room" | "tower" | "finale";
 const ORDER: Scene[] = ["intro", "chute", "room", "tower", "finale"];
 const TITLES: Record<Scene, { kicker: string; title: string }> = {
   intro: { kicker: "Return to sender", title: "You have mail" },
-  chute: { kicker: "Level one", title: "The Letter Chute" },
+  chute: { kicker: "Level one", title: "Down the Rabbit-Hole" },
   room: { kicker: "Level two", title: "The Tipped Sorting Room" },
   tower: { kicker: "Level three", title: "Tower of Tea" },
   finale: { kicker: "Home at last", title: "Yay! We’re going home!" },
@@ -117,7 +118,7 @@ export function Experience() {
 
   return (
     <div className={styles.stage} data-scene={scene}>
-      {scene === "intro" && <Intro {...props} />}
+      {scene === "intro" && <PrologueScene {...props} />}
       {scene === "chute" && <Chute {...props} />}
       {scene === "room" && <Room {...props} />}
       {scene === "tower" && <Tower {...props} />}
