@@ -3,7 +3,7 @@
  * queue, input, and whole-number pixel scaling. Loaded lazily by GameSlot,
  * so other routes never download it.
  */
-import { ctx2d, H, makeCanvas, makeGfx, PARCEL, W } from "./pixel";
+import { CARTOON, ctx2d, H, makeCanvas, makeGfx, PARCEL, W } from "./pixel";
 import { createState, step, stepTurn, type GameEvent, type GameState, type Level } from "./room";
 import { introLines, LINES, wrongCubbyLine, type Line } from "./lines";
 import { pickLevel } from "./levels";
@@ -19,6 +19,8 @@ export interface ControllerOptions {
   box: HTMLElement;
   path: string;
   reduced: boolean;
+  /** "cartoon" is level 2's palette; "parcel" the original. */
+  palette?: "parcel" | "cartoon";
   onLine(line: Line): void;
   onDelivered(): void;
   onReset(): void;
@@ -47,8 +49,9 @@ export interface Controller {
 export function createController(o: ControllerOptions): Controller {
   const out = o.canvas.getContext("2d")!;
   const buf = makeCanvas(W, H);
-  const g = makeGfx(ctx2d(buf), PARCEL);
-  const renderer = new Renderer(PARCEL);
+  const pal = o.palette === "cartoon" ? CARTOON : PARCEL;
+  const g = makeGfx(ctx2d(buf), pal);
+  const renderer = new Renderer(pal);
 
   let level: Level = pickLevel(o.path);
   let state: GameState = createState(level);

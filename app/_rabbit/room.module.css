@@ -1,0 +1,58 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  display: grid;
+  place-items: center;
+  padding: max(72px, calc(env(safe-area-inset-top, 0px) + 64px)) 16px max(76px, calc(env(safe-area-inset-bottom, 0px) + 70px));
+  background: #9ad1f5;
+}
+
+/* chunky pixel clouds drifting behind the console */
+.sky {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#fff 0 0) 8% 18% / 96px 24px no-repeat,
+    linear-gradient(#fff 0 0) calc(8% + 24px) calc(18% - 18px) / 48px 18px no-repeat,
+    linear-gradient(#fff 0 0) 84% 30% / 120px 24px no-repeat,
+    linear-gradient(#fff 0 0) calc(84% + 30px) calc(30% - 18px) / 60px 18px no-repeat,
+    linear-gradient(#fff 0 0) 18% 78% / 80px 20px no-repeat,
+    linear-gradient(#fff 0 0) 76% 86% / 104px 22px no-repeat;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.shell {
+  position: relative;
+  width: min(100%, 560px);
+  padding: 18px clamp(12px, 4vw, 26px) 8px;
+  background: var(--apricot-counter);
+  border: 3px solid var(--strawberry-ink);
+  border-radius: 30px 30px 60px 30px;
+  box-shadow:
+    inset -8px 0 0 rgb(89 42 53 / 0.1),
+    0 14px 0 rgb(43 45 66 / 0.25);
+  color: var(--strawberry-ink);
+}
+
+.wordmark {
+  margin: 4px 0 0;
+  text-align: center;
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  font-size: clamp(1.2rem, 4.6vw, 1.6rem);
+  line-height: 1;
+  color: var(--parcel-paper);
+}
+.wordmark em {
+  font-style: italic;
+  color: var(--apricot-counter);
+}
+.legal {
+  margin: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--apricot-counter);
+}

@@ -1,0 +1,29 @@
+.hold {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 3px solid var(--parcel-paper);
+  border-radius: 50%;
+  background: rgb(26 18 32 / 0.72);
+  color: var(--parcel-paper);
+  box-shadow: 0 5px 0 rgb(0 0 0 / 0.4);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 70ms ease, box-shadow 70ms ease;
+}
+.hold:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
+}
+.hold:focus-visible {
+  outline: 3px solid var(--parcel-paper);
+  outline-offset: 3px;
+}
+.hold svg {
+  width: 28px;
+  height: 28px;
+}

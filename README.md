@@ -22,7 +22,10 @@ Checks:
 npm run lint
 npm run typecheck
 npm run test:room    # proves every level is winnable
+node scripts/playtest.mjs http://localhost:3000 ./playtest   # real-time play-test in headless Chrome
 ```
+
+Any missing URL can start on a given level for testing: `/any/missing/url?scene=chute` (or `room`, `tower`, `finale`).
 
 ## AI disclosure
 

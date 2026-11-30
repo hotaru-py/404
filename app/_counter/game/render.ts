@@ -58,8 +58,9 @@ export class Renderer {
       const w = g.textWidth(cub.label);
       const x = Math.round(p.x - w / 2);
       const y = Math.round(p.y - 3);
-      g.rect(x - 1, y - 1, w + 2, 7, cub.kind === "home" ? "ink" : "light");
-      g.text(cub.label, x, y, cub.kind === "home" ? "light" : "accent");
+      // HOME wears the warm pink with a red label; the 404 cubbies wear green with dark labels.
+      g.rect(x - 1, y - 1, w + 2, 7, cub.kind === "home" ? "light" : "ink");
+      g.text(cub.label, x, y, cub.kind === "home" ? "accent" : "light");
     }
 
     // Alice stays upright in the world, whatever the room is doing.
@@ -94,7 +95,7 @@ export class Renderer {
     g.rect(0, 0, ROOM, ROOM, "light");
     // faint wallpaper stripes so the rotation reads clearly
     for (let x = 7; x < ROOM - 2; x += 8) g.rect(x, 2, 1, ROOM - 4, "bg");
-    for (const c of level.cubbies) g.rect(c.x, c.y, c.w, c.h, c.kind === "home" ? "mid" : "surface");
+    for (const c of level.cubbies) g.rect(c.x, c.y, c.w, c.h, c.kind === "home" ? "surface" : "decoy");
     for (const r of [...OUTER_WALLS, ...level.planks]) g.rect(r.x, r.y, r.w, r.h, "ink");
   }
 

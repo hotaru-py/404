@@ -8,7 +8,12 @@
 export const W = 160;
 export const H = 144;
 
-export type Role = "bg" | "surface" | "ink" | "accent" | "mid" | "light";
+export type Role =
+  | "bg" | "surface" | "ink" | "accent" | "mid" | "light"
+  // Alice's own colours, so a palette swap never recolours her dress
+  | "hair" | "dress" | "trim" | "skin"
+  // fill for the 404 cubbies (the ones named after the URL)
+  | "decoy";
 export type Palette = Record<Role, string>;
 
 /** Parcel Paper, the brief's palette plus two derived tones for sprites. */
@@ -19,6 +24,26 @@ export const PARCEL: Palette = {
   accent: "#b87579",
   mid: "#e3a59a",
   light: "#fffaf0",
+  hair: "#e9b949",
+  dress: "#ffd23f",
+  trim: "#3a6fd8",
+  skin: "#ffe8d6",
+  decoy: "#e3a59a",
+};
+
+/** Level 2's Saturday-morning cartoon palette. */
+export const CARTOON: Palette = {
+  bg: "#9ad1f5",
+  surface: "#ffb4c6",
+  ink: "#2b2d42",
+  accent: "#ef476f",
+  mid: "#5fb8e8",
+  light: "#fffcf2",
+  hair: "#e9a93a",
+  dress: "#ffd23f",
+  trim: "#3a86ff",
+  skin: "#ffe8d6",
+  decoy: "#06d6a0",
 };
 
 const FONT: Record<string, string> = {
@@ -74,41 +99,60 @@ const FONT: Record<string, string> = {
 
 /* Sprite grids. Letters map to palette roles (see ROLE_OF); "." is transparent. */
 export const SPRITES = {
-  // Alice, after Tenniel's 1865 drawings (public domain): long hair, band, pinafore.
-  // Coloured from our palette: butter hair, wax-rose dress, white apron.
+  // Alice, after Tenniel's drawings (public domain), in his own colouring
+  // from The Nursery Alice (1890): yellow dress, blue band and hem, white pinafore.
   alice: [
     "...kkkk...",
-    "..kppppk..",
-    ".kkkkkkkk.",
-    ".kpllllpk.",
-    ".kplklkpk.",
-    ".kpllllpk.",
-    ".kppllppk.",
-    "kppkwwkppk",
-    "kpkwllwkpk",
-    ".kwwllwwk.",
-    ".kwllllwk.",
-    "kwwllllwwk",
-    "kkkkkkkkkk",
+    "..khhhhk..",
+    ".kbbbbbbk.",
+    ".khffffhk.",
+    ".khfkfkhk.",
+    ".khffffhk.",
+    ".khhffhhk.",
+    "khhkddkhhk",
+    "khkdlldkhk",
+    ".kddllddk.",
+    ".kdlllldk.",
+    "kddllllddk",
+    "kbbbbbbbbk",
     "...k..k...",
     "..kk..kk..",
   ],
   aliceFall: [
     "k..kkkk..k",
-    "kkkppppkkk",
-    ".kkkkkkkk.",
-    ".kpllllpk.",
-    ".kplklkpk.",
-    ".kpllllpk.",
-    ".kppllppk.",
-    "kppkwwkppk",
-    "kpkwllwkpk",
-    ".kwwllwwk.",
-    ".kwllllwk.",
-    "kwwllllwwk",
-    "kkkkkkkkkk",
+    "kkkhhhhkkk",
+    ".kbbbbbbk.",
+    ".khffffhk.",
+    ".khfkfkhk.",
+    ".khffffhk.",
+    ".khhffhhk.",
+    "khhkddkhhk",
+    "khkdlldkhk",
+    ".kddllddk.",
+    ".kdlllldk.",
+    "kddllllddk",
+    "kbbbbbbbbk",
     "..k....k..",
     ".kk....kk.",
+  ],
+  // The finale's umbrella: scalloped canopy, ribs, and a handle down to Alice's hand.
+  umbrella: [
+    ".......kkkkkkkk.......",
+    ".....kkwwwwwwwwkk.....",
+    "...kkwwwkwwwwkwwwkk...",
+    "..kwwwwkwwwwwwkwwwwk..",
+    ".kwwwwkwwwwwwwwkwwwwk.",
+    "kwwwwwkwwwwwwwwkwwwwwk",
+    "kkwwkkwwkkwwkkwwkkwwkk",
+    "..kk..kk..kk..kk..kk..",
+    "..........k...........",
+    "..........k...........",
+    "..........k...........",
+    "..........k...........",
+    "..........k...........",
+    "..........k...........",
+    "..........k...........",
+    ".........kk...........",
   ],
   // White Rabbit, the junior rabbit clerk who runs the counter.
   rabbit: [
@@ -160,6 +204,10 @@ const ROLE_OF: Record<string, Role> = {
   w: "accent",
   s: "surface",
   p: "bg",
+  h: "hair",
+  d: "dress",
+  b: "trim",
+  f: "skin",
 };
 
 export interface Gfx {

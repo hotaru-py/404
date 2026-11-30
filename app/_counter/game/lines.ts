@@ -25,15 +25,15 @@ export function introLines(path: string): Line[] {
   return [
     {
       who: "rabbit",
-      text: `Oh dear! A letter for ${shortPath(path)}, and that page has moved.`,
+      text: `Oh my ears and whiskers! The Queen's letter for ${shortPath(path)}!`,
     },
     {
       who: "rabbit",
-      text: "The whole sorting room tipped over, and Alice fell in after it.",
+      text: "It goes in the HOME cubby, or it's off with all our heads!",
     },
     {
       who: "alice",
-      text: "Could you turn the room? I need the cubby marked HOME.",
+      text: "Then turn the room for me. Gently, if you please.",
     },
   ];
 }
@@ -59,7 +59,7 @@ export const LINES = {
   won: [
     {
       who: "rabbit",
-      text: "Delivered! Stamped and sorted. I'm late, but you're not.",
+      text: "Delivered! Now through the little door, quick, quick!",
     },
   ],
   reset: {

@@ -1,0 +1,187 @@
+/* The 404 is one full-screen stage. The heading bar (server HTML) floats
+   above every scene; Skip sits bottom-left; scenes fill the stage. */
+
+.page {
+  min-height: 100dvh;
+  background: #1a1220;
+}
+
+/* ---------- heading bar: always there, works without JS ---------- */
+.hud {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 0
+    max(12px, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+.hud > * {
+  pointer-events: auto;
+}
+
+.tag {
+  margin: 0;
+  padding: 0.35em 0.8em;
+  font-family: var(--font-pixel);
+  font-size: clamp(0.7rem, 2.6vw, 0.9rem);
+  font-weight: 700;
+  line-height: 1.2;
+  min-width: 0;
+  color: #1a1220;
+  background: rgb(255 250 240 / 0.94);
+  border: 2px solid #1a1220;
+  border-radius: 999px;
+}
+
+.home {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  font-family: var(--font-pixel);
+  font-size: clamp(0.78rem, 2.4vw, 0.95rem);
+  font-weight: 700;
+  color: var(--parcel-paper);
+  background: #1a1220;
+  border: 2px solid var(--parcel-paper);
+  border-radius: 999px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.home:focus-visible,
+.skip:focus-visible {
+  outline: 3px solid var(--parcel-paper);
+  outline-offset: 3px;
+}
+:global(html[data-delivered="true"]) .home {
+  box-shadow: 0 0 0 4px var(--wax-stamp);
+}
+
+/* ---------- the stage ---------- */
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #1a1220;
+  color: var(--parcel-paper);
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: var(--font-pixel);
+  color: var(--parcel-paper);
+}
+
+.curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms ease;
+}
+.curtain[data-on] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.titlecard {
+  margin: 0;
+  text-align: center;
+  animation: card 1.6s ease both;
+}
+.titlecard span {
+  display: block;
+  font-family: var(--font-pixel);
+  font-size: clamp(0.75rem, 2vw, 1rem);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--wax-stamp);
+}
+.titlecard strong {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.8rem, 6vw, 3.4rem);
+  color: var(--parcel-paper);
+}
+@keyframes card {
+  0% {
+    opacity: 0;
+  }
+  35%,
+  80% {
+    opacity: 1;
+  }
+}
+
+.skip {
+  position: absolute;
+  z-index: 35;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  min-height: 44px;
+  padding: 0 1rem;
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--parcel-paper);
+  background: rgb(26 18 32 / 0.7);
+  border: 2px solid rgb(255 241 203 / 0.7);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* ---------- no JavaScript: the letter, plainly ---------- */
+.nojs {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--parcel-paper);
+  color: var(--strawberry-ink);
+}
+.nojs div {
+  max-width: 34rem;
+  display: grid;
+  gap: 1rem;
+}
+.nojs h2 {
+  margin: 0;
+  font-size: 2rem;
+}
+.nojs a {
+  justify-self: start;
+  padding: 0.7rem 1.2rem;
+  background: var(--strawberry-ink);
+  color: var(--parcel-paper);
+  border-radius: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .curtain {
+    transition-duration: 150ms;
+  }
+  .titlecard {
+    animation: none;
+  }
+}

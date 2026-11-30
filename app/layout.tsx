@@ -1,23 +1,32 @@
 import type { Metadata, Viewport } from "next";
-import { Caveat, Fraunces } from "next/font/google";
+import { Fraunces, IM_Fell_English, Pixelify_Sans } from "next/font/google";
 import "./globals.css";
 
+// Body and display text. Not preloaded: the 404's first frame doesn't use it.
 const fraunces = Fraunces({
   variable: "--font-fraunces",
   subsets: ["latin"],
   display: "swap",
+  preload: false,
 });
 
-// Pencilled addresses and the postal worker's handwriting.
-const caveat = Caveat({
-  variable: "--font-caveat",
+// 8-bit lettering: the console, dialogue boxes, title cards.
+const pixelify = Pixelify_Sans({
+  variable: "--font-pixelify",
   subsets: ["latin"],
+  weight: ["500", "700"],
   display: "swap",
 });
 
-// TODO(online): add Pixelify_Sans as --font-pixelify for the console's printed
-// lettering. Left out while the build machine was offline; --font-pixel in
-// globals.css falls back to a monospace stack until then.
+// Engraving-era type for the Queen's letter and level 3.
+const fell = IM_Fell_English({
+  variable: "--font-fell",
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  display: "swap",
+  preload: false,
+});
 
 export const metadata: Metadata = {
   title: {
@@ -33,7 +42,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${caveat.variable}`}>
+    <html lang="en" className={`${fraunces.variable} ${pixelify.variable} ${fell.variable}`}>
       <body>
         <a className="skip-link" href="#main">
           Skip to content

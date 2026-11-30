@@ -1,0 +1,83 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  background: #2b1d2a;
+}
+.gl {
+  position: absolute;
+  inset: 0;
+}
+
+.note {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: max(70px, calc(env(safe-area-inset-top, 0px) + 64px));
+  transform: translateX(-50%);
+  width: min(92%, 560px);
+  margin: 0;
+  padding: 0.5rem 0.9rem;
+  text-align: center;
+  font-family: var(--font-pixel);
+  font-size: clamp(0.8rem, 2.2vw, 1rem);
+  color: var(--parcel-paper);
+  background: rgb(26 18 32 / 0.72);
+  border-radius: 10px;
+}
+
+.stamp {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 44%;
+  margin: 0;
+  padding: 0.4em 0.9em;
+  font-family: var(--font-engraved);
+  font-size: clamp(1.6rem, 6vw, 3rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #c4333f;
+  border: 5px double #c4333f;
+  border-radius: 10px;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  background: rgb(255 250 240 / 0.86);
+  animation: slam 380ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes slam {
+  from {
+    transform: translate(-50%, -50%) rotate(-8deg) scale(2.4);
+    opacity: 0;
+  }
+}
+
+.pad {
+  position: absolute;
+  z-index: 3;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.tilt {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  color: var(--parcel-paper);
+  background: rgb(26 18 32 / 0.72);
+  border: 2px solid var(--parcel-paper);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.tilt[aria-pressed="true"] {
+  background: var(--parcel-paper);
+  color: #1a1220;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp {
+    animation: none;
+  }
+}

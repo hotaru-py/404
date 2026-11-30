@@ -56,7 +56,20 @@ function decodePath(path: string): string {
   }
 }
 
-export function GameSlot({ children }: { children: ReactNode }) {
+export function GameSlot({
+  children,
+  palette = "parcel",
+  onComplete,
+}: {
+  children: ReactNode;
+  palette?: "parcel" | "cartoon";
+  /** When set, a delivery hands off to the next level instead of the win screen. */
+  onComplete?: () => void;
+}) {
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
   const lcdRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -119,10 +132,17 @@ export function GameSlot({ children }: { children: ReactNode }) {
         box: boxRef.current,
         path: decodePath(window.location.pathname),
         reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        palette,
         onLine: (l) => setSaid(`${SPEAKER_NAME[l.who]}: ${l.text}`),
         onDelivered: () => {
           root.dataset.delivered = "true";
           setDelivered(true);
+          // Part of a longer journey: let the stamp land, then move on.
+          if (onCompleteRef.current) {
+            const done = onCompleteRef.current;
+            window.setTimeout(done, 2200);
+            return;
+          }
           // Game over: zoom into the screen for the celebration.
           if (!lcdRef.current?.classList.contains(styles.zoomed)) {
             autoZoomed.current = true;
@@ -144,7 +164,7 @@ export function GameSlot({ children }: { children: ReactNode }) {
       ctrl.current = null;
       delete root.dataset.delivered;
     };
-  }, []);
+  }, [palette]);
 
   useEffect(() => {
     ctrl.current?.setReduced(reduced);
