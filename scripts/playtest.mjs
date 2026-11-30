@@ -119,24 +119,6 @@ if (scenario === "all" || scenario === "intro") {
   await shot("intro-5-level1");
 }
 
-if (scenario === "brief") {
-  // each level opens on a goal-and-controls card; Enter on the focused Start begins it
-  await viewport(1440, 900);
-  for (const scene of ["chute", "room", "tower"]) {
-    await go(`/deep/missing/route?scene=${scene}`);
-    await sleep(800);
-    await shot(`brief-${scene}-1`);
-    console.log(`${scene} focus:`, await evaluate(`document.activeElement?.textContent`));
-    await key(...ENTER);
-    await sleep(2000);
-    console.log(`${scene} started:`, await evaluate(`!document.querySelector('[aria-labelledby="brief-title"]') && !!document.querySelector("canvas")`));
-  }
-  await viewport(390, 844, true);
-  await go("/deep/missing/route?scene=tower");
-  await sleep(800);
-  await shot("brief-phone");
-}
-
 if (scenario === "box") {
   // clicking the pillar box itself moves the narration on, and picks the letter up at the end
   await viewport(1440, 900);
@@ -153,7 +135,7 @@ if (scenario === "box") {
 }
 
 if (scenario === "all" || scenario === "between") {
-  // Drink Me (rabbit hole → GameToy) and Eat Me (GameToy → tower), each played with Enter.
+  // Drink Me (rabbit hole â†’ GameToy) and Eat Me (GameToy â†’ tower), each played with Enter.
   await viewport(1440, 900);
   for (const [scene, name] of [["chute", "drink"], ["room", "eat"]]) {
     await go(`/deep/missing/route?scene=${scene}`);
