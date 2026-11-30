@@ -2,81 +2,69 @@
 
 > A returned letter, a lost page, and the long way home.
 
-**Quick links:** [Live site](https://404-hax.vercel.app/) · [Broken-URL example](https://404-hax.vercel.app/this-does-not-exist) · [Setup](#setup)
+Our entry for the haX.baby 404 Hackathon (Direction: Cute world - Pocket Post Office). A letter addressed to the missing page comes back "Return to sender", and Alice carries it home through three game levels.
 
-Our entry for the haX.baby 404 Hackathon: a 404 page where a letter is returned to sender and Alice has to carry it home.
+- **Live:** https://404-hax.vercel.app/
+- **Real 404s:** [/this-does-not-exist](https://404-hax.vercel.app/this-does-not-exist) · [/deep/lost/page](https://404-hax.vercel.app/deep/lost/page)
+- **Team, The Mavericks:** `abd.builds`, `hotaru`
 
-- **Live site:** https://404-hax.vercel.app/
-- **Broken-URL examples (real HTTP 404):** https://404-hax.vercel.app/this-does-not-exist and https://404-hax.vercel.app/deep/lost/page
-- **Team: The Mavericks:** `abd.builds` and `hotaru` (haX.baby handles)
+## Why Alice
 
-## Setup
+It is human to wander, and a 404 is where wandering ends up. Getting lost while looking for something made us think of Alice. We tried a game console and a postman's route first, then merged them into one story down the rabbit hole, loosely based on "Alice in Wonderland": something to play, and something to take home.
 
-Requires Node.js 22.13 or newer.
+## Run it
+
+Needs Node.js 22.13+.
 
 ```bash
 npm install
-npm run dev          # http://localhost:3000
+npm run dev                  # http://localhost:3000
+npm run build && npm start   # production
+npm run lint && npm run typecheck
+npm run test:room            # proves every room is winnable
+node scripts/playtest.mjs http://localhost:3000 ./playtest   # headless Chrome play-test
 ```
 
-Production build:
+Jump to a level on any missing URL: `/anything?scene=chute` (or `room`, `tower`, `finale`).
+
+## How the 404 works
+
+- Unmatched URLs, shallow or nested, render the root [`app/not-found.tsx`](app/not-found.tsx), which Next.js serves with HTTP 404 ([docs](https://nextjs.org/docs/app/api-reference/file-conventions/not-found)).
+- There are no catch-all routes, rewrites or redirects, so nothing can turn a miss into a 200 or 302.
+- `not-found.tsx` reads no request-time data, which would commit a 200 before the 404. The missing path is read in the browser.
+- The "Take me home" signpost is server HTML: it works without JavaScript and in a fresh tab.
 
 ```bash
-npm run build
-npm start
+curl -I https://404-hax.vercel.app/a/b/c   # HTTP/2 404
 ```
 
-Checks:
+## The journey
 
-```bash
-npm run lint
-npm run typecheck
-npm run test:room    # proves every level is winnable
-node scripts/playtest.mjs http://localhost:3000 ./playtest   # real-time play-test in headless Chrome
-```
+| Stage                   | What happens                                                                                                                                                                                                       | Code                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| The letter              | A storybook page in ink and tint: a letter flutters out of a pillar box and its crown seal opens on the missing path, a 404 postmark and the way home. No WebGL, so it loads fast and degrades gracefully offline. | [`prologue/`](app/_rabbit/prologue)                |
+| Down the Rabbit-Hole    | A 3D paper theatre of the well. Steer past the card gardeners and catch marmalade jars, one shelf per URL segment.                                                                                                 | [`chute-scene.tsx`](app/_rabbit/chute-scene.tsx)   |
+| Drink Me                | Alice shrinks into a 10 × 15 sprite and drops into the GameToy.                                                                                                                                                    | [`drink-me.tsx`](app/_rabbit/drink-me.tsx)         |
+| The Tipped Sorting Room | Turn the room to drop Alice into HOME. Deeper URLs get harder rooms.                                                                                                                                               | [`room-scene.tsx`](app/_rabbit/room-scene.tsx)     |
+| Eat Me                  | The screen's pixels pour out as ink, and Alice grows back into an engraving.                                                                                                                                       | [`eat-me.tsx`](app/_rabbit/eat-me.tsx)             |
+| The Tower of Tea        | Drop tea things into a stair, hold it steady, and Alice climbs to the little door.                                                                                                                                 | [`tower-scene.tsx`](app/_rabbit/tower-scene.tsx)   |
+| Home                    | Fireworks, and Alice floats down under an umbrella.                                                                                                                                                                | [`finale-scene.tsx`](app/_rabbit/finale-scene.tsx) |
 
-Any missing URL can start on a given level for testing: `/any/missing/url?scene=chute` (or `room`, `tower`, `finale`).
+Every level can be skipped, and the way home is always on screen.
 
 ## Stack
 
-Next.js 16 (App Router, React 19, TypeScript), deployed on Vercel. The opening is a 2D canvas and CSS 3D, level 1 uses [three.js](https://threejs.org), level 2 is a hand-written pixel engine on a canvas, and level 3 uses [Matter.js](https://brm.io/matter-js/) for physics. Each level is its own lazily loaded chunk.
+[Next.js 16](https://nextjs.org) (App Router, React 19, TypeScript) on [Vercel](https://vercel.com). Canvas 2D and CSS 3D for the opening, [three.js](https://threejs.org) for the rabbit hole, our own pixel engine for the console, [Matter.js](https://brm.io/matter-js/) for the tower. Each level is a lazily loaded chunk.
 
-## How the 404 routing works
+## Credits and references
 
-- Every URL that matches no route renders [app/not-found.tsx](app/not-found.tsx), the App Router's root not-found page. Next.js sends it with HTTP status 404, for top-level and nested paths alike (`/nope`, `/deep/missing/route`).
-- There are no catch-all (`[...slug]`) routes and no rewrites or redirects, so nothing can turn a missing page into a 200 or a 302.
-- `not-found.tsx` reads no request-time data (`headers()`, `cookies()`), which would commit a 200 response before the 404 is decided. The missing path is read in the browser instead.
-- The heading bar ("404 · This page has moved") and the "Just take me home" link are server HTML, so they work without JavaScript and in a fresh tab with no history.
-
-Check it on any deployment:
-
-```bash
-curl -I https://<host>/this-route-does-not-exist   # HTTP/2 404
-curl -I https://<host>/a/b/c                       # HTTP/2 404
-```
-
-## The story
-
-We picked the Cute world, the Pocket Post Office. The lost destination is the page itself: a letter addressed to it comes back "Return to sender", and Alice goes down the rabbit hole to deliver it home.
-
-1. **The letter:** a moving storybook page, drawn in ink and hand tint. A narrator speaks, a letter flutters out of a green Victorian pillar box, and its crown seal cracks open on the Queen's letter: a pencilled address with the missing path, a 404 postmark, and the way home. It needs no WebGL, so it loads fast, and if the connection drops the letter says so and keeps the way home first.
-2. **Down the Rabbit-Hole:** the well from Chapter I, as a paper theatre in 3D. Steer Alice past the Queen's card gardeners and catch marmalade jars, with one shelf per segment of the URL.
-3. **Drink Me:** Alice shrinks into a 10 × 15 sprite and drops into the GameToy Vivid.
-4. **The Tipped Sorting Room:** turn the room to drop Alice into HOME. Deeper URLs get harder rooms.
-5. **Eat Me:** the screen's pixels pour out as ink, and Alice grows back into an engraving.
-6. **The Tower of Tea:** stack the teapots, hold for three seconds, and Alice climbs to the door.
-7. **Home:** fireworks, and Alice floats down under an umbrella.
-
-Every level can be skipped, and "Just take me home" is on screen throughout.
-
-## Credits
-
-- Fonts: [Fraunces](https://fonts.google.com/specimen/Fraunces), [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) and [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English), all under the SIL Open Font License, self-hosted through `next/font`.
-- Libraries: [three.js](https://threejs.org) (MIT) for the 3D scenes and [Matter.js](https://brm.io/matter-js/) (MIT) for the tea tower's physics.
-- Source material: Lewis Carroll's *Alice's Adventures in Wonderland* (1865) and John Tenniel's illustrations, both public domain. The quotes in the game are Carroll's. Every sprite, model and drawing is original, drawn in code; there are no image files.
-- The pillar box follows the public-domain 1866 Penfold design, with our own Queen of Hearts monogram in place of a royal cipher.
+- **Text:** Lewis Carroll, [_Alice's Adventures in Wonderland_](https://www.gutenberg.org/ebooks/11) (1865), public domain. The quotes in the game are Carroll's.
+- **Look:** Alice's figure follows [John Tenniel](https://en.wikipedia.org/wiki/John_Tenniel)'s 1865 engravings, and her colours [_The Nursery Alice_](https://en.wikipedia.org/wiki/The_Nursery_Alice) (1890), both public domain. The pillar box follows the 1866 [Penfold](https://en.wikipedia.org/wiki/Pillar_box) design, with our own Queen of Hearts monogram.
+- **Art:** every sprite, model and drawing is original and drawn in code. There are no image files.
+- **Mood references:** Disney's animated film (1951) and the live-action film (2010). Nothing from either is used.
+- **Fonts:** [Fraunces](https://fonts.google.com/specimen/Fraunces), [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans), [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) (SIL OFL), self-hosted via `next/font`.
+- **Libraries:** [three.js](https://github.com/mrdoob/three.js) (MIT), [Matter.js](https://github.com/liabru/matter-js) (MIT).
 
 ## AI disclosure
 
-- **Claude Code (Claude Opus 5.5)** was used for development. It helped plan the journey and its interactive mock-ups, wrote most of the code (the scenes, the drawing and physics, the transitions, the level solver), and ran the checks: builds, headless play-tests, accessibility and performance audits, and the 404 status checks.
-- No other AI tools were used, and no AI-generated images or audio are in the game.
+[Claude Code](https://www.anthropic.com/claude-code) (Claude Opus 5.5) helped plan the journey, wrote most of the code, and ran the checks: builds, headless play-tests, accessibility and performance audits, and the 404 status checks. No other AI tools were used, and the game contains no AI-generated images or audio.
