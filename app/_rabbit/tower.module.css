@@ -90,3 +90,52 @@
   outline: 3px solid #2b2320;
   outline-offset: 3px;
 }
+
+/* ---------- the 3-second hold, big and centred ---------- */
+.countdown {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.countNum {
+  display: grid;
+  place-items: center;
+  width: clamp(120px, 22vw, 180px);
+  aspect-ratio: 1;
+  font-family: var(--font-engraved);
+  font-size: clamp(5rem, 14vw, 8rem);
+  line-height: 1;
+  color: #2b2320;
+  background: #fffaf0;
+  border: 3px solid #2b2320;
+  border-radius: 50%;
+  box-shadow: 6px 6px 0 rgb(43 35 32 / 0.25);
+  animation: count-pop 600ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes count-pop {
+  from {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.countLabel {
+  font-family: var(--font-engraved);
+  font-style: italic;
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+  color: #2b2320;
+  background: #fffaf0;
+  padding: 0.1rem 0.8rem;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .countNum {
+    animation: none;
+  }
+}

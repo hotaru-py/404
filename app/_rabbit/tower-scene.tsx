@@ -19,6 +19,9 @@ const WW = 960; // world size in world units
 const WH = 600;
 const TABLE = { x: 420, y: 548, w: 560, h: 22 };
 const WALL_X = 800;
+/** The floating tea tray, nearer the middle than the door: Alice's stepping stone to it.
+ *  Drawn only (no physics), so drops pass behind it and can't be stacked on it. */
+const TRAY = { x: 610, w: 86, above: 82 };
 const HANG_Y = 70;
 const HOLD_TO_WIN = 3;
 const INK = "#2b2320";
@@ -475,6 +478,32 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       ctx.lineTo(dx + dw + 10, doorBottom);
       ctx.stroke();
 
+      // the floating tea tray
+      {
+        const ty = doorBottom - TRAY.above + (reduced || won ? 0 : Math.sin(clock * 1.8) * 3);
+        inkLine(1.8);
+        ctx.fillStyle = SHEET;
+        ctx.beginPath();
+        ctx.ellipse(TRAY.x, ty + 3, TRAY.w / 2, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(TRAY.x, ty + 1, TRAY.w / 2 - 10, 3.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = hatch;
+        ctx.beginPath();
+        ctx.ellipse(TRAY.x, ty + 5, TRAY.w / 2 - 4, 5, 0, 0, Math.PI);
+        ctx.fill();
+        inkLine(1.1);
+        for (const dx of [-24, 0, 24]) {
+          ctx.beginPath();
+          ctx.moveTo(TRAY.x + dx - 6, ty + 18);
+          ctx.quadraticCurveTo(TRAY.x + dx, ty + 24, TRAY.x + dx + 6, ty + 18);
+          ctx.stroke();
+        }
+        ctx.fillStyle = INK; // the label below is plain ink, not hatching
+      }
+
       // the height you need
       ctx.setLineDash([6, 8]);
       inkLine(1.2);
@@ -542,6 +571,7 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
           lastY = t.y;
         }
       }
+      pts.push({ x: TRAY.x, y: doorBottom - TRAY.above });
       pts.push({ x: DOOR_X, y: doorBottom });
       const out: Hop[] = [];
       let t0 = 0.5; // a moment to look up first
@@ -584,7 +614,7 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
           if (pointerX !== null) hangX += (pointerX - hangX) * Math.min(1, dt * 12);
           else hangX += input.read() * 380 * dt;
           const half = SIZE[hanging.kind][0] / 2;
-          hangX = Math.max(half + 10, Math.min(WALL_X - half - 6, hangX));
+          hangX = Math.max(TABLE.x - TABLE.w / 2 + half - 30, Math.min(TABLE.x + TABLE.w / 2 - half + 30, hangX));
           const wantY = Math.max(HANG_Y, Math.min(400, stackTop - 130));
           hangY += (wantY - hangY) * Math.min(1, dt * 4);
           Body.setPosition(hanging.body, { x: hangX, y: hangY });
@@ -669,6 +699,7 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
   }, [path, depth, reduced, onDone, input]);
 
   const holding = progress > 100;
+  const countdown = holding && progress < 200 ? Math.max(1, Math.ceil(HOLD_TO_WIN - (progress - 100))) : null;
   return (
     <div ref={hostRef} className={styles.scene}>
       <canvas
@@ -680,6 +711,14 @@ export default function TowerScene({ path, depth, reduced, onDone }: SceneProps)
       <div className={styles.caption} aria-live="polite">
         <span className={styles.who}>{caption[0]}</span> <span>{caption[1]}</span>
       </div>
+      {countdown !== null && (
+        <div className={styles.countdown} role="timer" aria-live="assertive" aria-label={`Hold steady: ${countdown}`}>
+          <span key={countdown} className={styles.countNum}>
+            {countdown}
+          </span>
+          <span className={styles.countLabel}>Hold steady…</span>
+        </div>
+      )}
       <div className={styles.meter} aria-hidden="true">
         <span style={{ width: `${Math.min(100, progress)}%` }} />
         <em>{progress >= 200 ? "Up she goes!" : holding ? `Hold steady… ${Math.max(0, Math.ceil(HOLD_TO_WIN - (progress - 100)))}` : `${Math.min(100, progress)}% of the way up`}</em>

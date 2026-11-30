@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { SceneProps } from "./experience";
 import { disposeAll, fitTo, gradientTexture, makeRenderer, runLoop, std } from "./three-kit";
@@ -9,8 +9,9 @@ import styles from "./intro.module.css";
 /*
  * Opening, film-lit 3D: a riverbank with a flowerbed mound, the river and a
  * castle in the haze. A home mailbox on its post talks (its door is its
- * jaw), raises its flag for mail, and pushes out the Queen's letter. Opening
- * the letter fills the screen, then everything goes black into level one.
+ * jaw), raises its flag for mail, and slides the Queen's envelope out onto
+ * its open door. The camera swings up to look down on it; opening it lifts
+ * the flap, the letter flies out of the top, then slides down into view.
  */
 
 const LINES = ["Oh, hello there!", "You have mail…"];
@@ -26,6 +27,9 @@ interface World {
   letter: THREE.Group;
   letterHit: THREE.Mesh;
   clouds: THREE.Group[];
+  flapPivot: THREE.Group;
+  sheet: THREE.Mesh;
+  envTop: THREE.MeshStandardMaterial;
 }
 
 function buildWorld(): World {
@@ -221,40 +225,105 @@ function buildWorld(): World {
   plate.rotation.y = -Math.PI / 2;
   box.add(plate);
 
-  // the letter, waiting inside
+  // ---- the Queen's letter: an envelope with a hinged flap and a sheet inside ----
   const letter = new THREE.Group();
-  add(new THREE.BoxGeometry(0.42, 0.02, 0.6), std(0xfbf3e1, 0.7), 0, 0, 0, letter);
-  add(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 20), std(0x9b2f3a, 0.4), 0, 0.02, 0.12, letter);
-  const letterHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.9), new THREE.MeshBasicMaterial({ visible: false }));
+  const paper = std(0xfbf3e1, 0.75);
+  // the envelope's back: fold lines and "For the Lost Visitor", under the flap
+  const ec = document.createElement("canvas");
+  ec.width = 560;
+  ec.height = 400;
+  const eg = ec.getContext("2d")!;
+  eg.fillStyle = "#fbf3e1";
+  eg.fillRect(0, 0, 560, 400);
+  eg.strokeStyle = "rgba(43,35,32,0.28)";
+  eg.lineWidth = 3;
+  eg.beginPath();
+  eg.moveTo(0, 400);
+  eg.lineTo(280, 190);
+  eg.lineTo(560, 400);
+  eg.stroke();
+  eg.fillStyle = "#2b2320";
+  eg.font = "italic 44px Georgia, serif";
+  eg.textAlign = "center";
+  eg.fillText("For the Lost Visitor", 280, 352);
+  const etex = new THREE.CanvasTexture(ec);
+  etex.colorSpace = THREE.SRGBColorSpace;
+  const envTop = new THREE.MeshStandardMaterial({ map: etex, roughness: 0.75, emissive: 0x000000 });
+  const envBody = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.02, 0.4), [paper, paper, envTop, paper, paper, paper]);
+  envBody.castShadow = true;
+  letter.add(envBody);
+  // the sheet, hidden inside until it flies out
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.006, 0.34), std(0xfffdf6, 0.8));
+  sheet.position.set(0, 0, 0);
+  letter.add(sheet);
+  // the flap, hinged along the back edge, pointing forward, sealed in red wax
+  const flapPivot = new THREE.Group();
+  flapPivot.position.set(0, 0.0115, -0.2);
+  letter.add(flapPivot);
+  const flapShape = new THREE.Shape();
+  flapShape.moveTo(-0.28, 0);
+  flapShape.lineTo(0.28, 0);
+  flapShape.lineTo(0, 0.25);
+  flapShape.lineTo(-0.28, 0);
+  const flap = new THREE.Mesh(
+    new THREE.ShapeGeometry(flapShape),
+    new THREE.MeshStandardMaterial({ color: 0xf1e3c6, roughness: 0.75, side: THREE.DoubleSide }),
+  );
+  flap.rotation.x = Math.PI / 2; // lie flat, apex toward the front
+  flap.castShadow = true;
+  flapPivot.add(flap);
+  const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 24), std(0x9b2f3a, 0.35));
+  seal.rotation.x = Math.PI / 2;
+  seal.position.set(0, 0.19, -0.007); // on the flap's upper face
+  flap.add(seal);
+  const crownMark = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 5), std(0xd9a441, 0.3, 0.6));
+  crownMark.rotation.x = Math.PI / 2;
+  crownMark.position.set(0, 0.19, -0.012);
+  flap.add(crownMark);
+  const letterHit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
   letter.add(letterHit);
   letter.position.set(0, 2.115, 0.2);
   letter.visible = false;
   box.add(letter);
   scene.add(box);
 
-  return { scene, camera, box, door, flag, eyes, pupils, letter, letterHit, clouds };
+  return { scene, camera, box, door, flag, eyes, pupils, letter, letterHit, clouds, flapPivot, sheet, envTop };
 }
+
+type Phase = "talk" | "wait" | "out" | "pan" | "inspect" | "opening" | "read";
+
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 export default function IntroScene({ path, reduced, onDone }: SceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const glRef = useRef<HTMLDivElement>(null);
   const sayRef = useRef<HTMLSpanElement>(null);
   const moreRef = useRef<HTMLSpanElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
+  const goRef = useRef<HTMLButtonElement>(null);
   const advanceRef = useRef<() => void>(() => {});
   const openRef = useRef<() => void>(() => {});
-  const cardFocusRef = useRef<(on: boolean) => void>(() => {});
   const [spoken, setSpoken] = useState(LINES[0]);
-  const [letterOut, setLetterOut] = useState(false);
-  const [opening, setOpening] = useState<"" | "on" | "flap" | "rise" | "fill">("");
+  const [canOpen, setCanOpen] = useState(false);
+  const [reading, setReading] = useState(false);
   const [black, setBlack] = useState(false);
+  const leaving = useRef(false);
+
+  const leave = useCallback(() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setBlack(true);
+    window.setTimeout(onDone, reduced ? 200 : 900);
+  }, [onDone, reduced]);
+
+  useEffect(() => {
+    if (reading) goRef.current?.focus({ preventScroll: true });
+  }, [reading]);
 
   useEffect(() => {
     const host = hostRef.current!;
     const gl = glRef.current!;
     const say = sayRef.current!;
     const more = moreRef.current!;
-    const card = cardRef.current!;
     const renderer = makeRenderer(gl);
     const w = buildWorld();
     const unfit = fitTo(gl, renderer, w.camera);
@@ -265,17 +334,22 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
     let px = 0;
     let py = 0;
 
-    let phase: "talk" | "wait" | "letter" | "open" = "talk";
+    let phase: Phase = "talk";
     let lineIdx = 0;
     let typeT = 0;
     let typed = 0;
     let doneAt = 0;
     let clock = 0;
-    let out = 0;
+    let out = 0; // letter sliding out, 0..1
+    let pan = 0; // camera pan to the top view, 0..1
+    let openT = 0; // seconds since the envelope was opened
     let hovered = false;
     let nextBlink = 2.5;
     let blinkT = 0;
     const timers: number[] = [];
+    const panFrom = new THREE.Vector3();
+    const lookFrom = new THREE.Vector3();
+    const envWorld = new THREE.Vector3();
 
     const startLine = (i: number) => {
       lineIdx = i;
@@ -292,52 +366,46 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
       more.hidden = false;
       phase = "wait";
     };
-    const placeCard = () => {
-      const v = new THREE.Vector3();
-      w.letter.getWorldPosition(v);
-      v.project(w.camera);
-      card.style.left = `${((v.x + 1) / 2) * 100}%`;
-      card.style.top = `${((1 - v.y) / 2) * 100}%`;
-    };
-    const showCard = (on: boolean) => {
-      if (on) placeCard();
-      card.hidden = !on;
-    };
     const releaseLetter = () => {
-      phase = "letter";
+      phase = "out";
       more.hidden = true;
-      say.textContent = "It’s for you. Hover the letter to see who sent it.";
-      setSpoken("It's for you. The letter is out of the mailbox. Use Open the letter to read it.");
+      say.textContent = "It’s for you…";
       w.letter.visible = true;
-      setLetterOut(true);
+    };
+    const startPan = () => {
+      phase = "pan";
+      pan = 0;
+      panFrom.copy(w.camera.position);
+      lookFrom.copy(look);
+    };
+    const inspect = () => {
+      phase = "inspect";
+      say.textContent = "A letter from the Queen! Click the envelope to open it.";
+      setSpoken("A letter from the Queen. The view is now above the envelope. Use Open the envelope, or press Enter.");
+      setCanOpen(true);
     };
     const open = () => {
-      if (phase === "open") return;
-      phase = "open";
-      showCard(false);
-      const k = reduced ? 0.15 : 1;
-      setOpening("on");
-      timers.push(
-        window.setTimeout(() => setOpening("flap"), 500 * k),
-        window.setTimeout(() => setOpening("rise"), 1300 * k),
-        window.setTimeout(() => setOpening("fill"), 2100 * k),
-        window.setTimeout(() => setBlack(true), reduced ? 2600 : 5600),
-        window.setTimeout(onDone, reduced ? 3000 : 6500),
-      );
+      if (phase !== "inspect") return;
+      phase = "opening";
+      openT = 0;
+      hovered = false;
+      host.style.cursor = "";
+      w.envTop.emissive.setHex(0x000000);
+      setCanOpen(false);
+      say.textContent = "…";
+      setSpoken("The envelope opens, and a letter flies out.");
+      timers.push(window.setTimeout(() => setReading(true), reduced ? 250 : 1350));
+      timers.push(window.setTimeout(leave, 12000));
     };
     const advance = () => {
       if (phase === "talk") finishLine();
       else if (phase === "wait") {
         if (lineIdx < LINES.length - 1) startLine(lineIdx + 1);
         else releaseLetter();
-      } else if (phase === "letter") open();
+      } else if (phase === "inspect") open();
     };
     advanceRef.current = advance;
     openRef.current = open;
-    cardFocusRef.current = (on) => {
-      if (on && phase === "letter") showCard(true);
-      else if (!on && !hovered) showCard(false);
-    };
 
     const onMove = (e: PointerEvent) => {
       const r = host.getBoundingClientRect();
@@ -345,15 +413,9 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
       px = pointer.x;
       py = pointer.y;
     };
-    const onLeave = () => {
-      if (phase === "letter") {
-        hovered = false;
-        showCard(false);
-      }
-    };
     const onClick = (e: MouseEvent) => {
       if ((e.target as HTMLElement).closest("button, a, [data-dialog]")) return;
-      if (phase === "letter" && hovered) open();
+      if (phase === "inspect" && hovered) open();
       else if (phase === "talk" || phase === "wait") advance();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -364,7 +426,6 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
       }
     };
     host.addEventListener("pointermove", onMove);
-    host.addEventListener("pointerleave", onLeave);
     host.addEventListener("click", onClick);
     window.addEventListener("keydown", onKey);
 
@@ -381,6 +442,7 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
         if (typed >= LINES[lineIdx].length) finishLine();
       } else if (phase === "wait" && clock - doneAt > 1.6) advance();
 
+      // the mailbox: door as jaw, flag up for mail, blinking eyes that follow you
       const talking = phase === "talk";
       const jaw = talking ? (reduced ? 0.3 : Math.abs(Math.sin(clock * 15)) * 0.5) : 0;
       const doorTarget = w.letter.visible ? Math.PI / 2 : jaw;
@@ -388,7 +450,6 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
       const flagTarget = lineIdx >= 1 || w.letter.visible ? -Math.PI / 2 : 0;
       w.flag.rotation.x += (flagTarget - w.flag.rotation.x) * Math.min(1, dt * (reduced ? 30 : 5));
       w.box.rotation.z = talking && !reduced ? Math.sin(clock * 9) * 0.015 : w.box.rotation.z * 0.9;
-
       if (clock > nextBlink) {
         blinkT = 0.14;
         nextBlink = clock + 2.2 + Math.random() * 2.5;
@@ -402,28 +463,56 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
         p.position.y = 2.76 + py * 0.02;
       });
 
+      // the envelope slides out onto the open door
       if (w.letter.visible) {
         out = Math.min(1, out + dt * (reduced ? 10 : 1.2));
-        const e = 1 - Math.pow(1 - out, 3);
-        w.letter.position.z = 0.2 + e * 0.82;
-        w.letter.rotation.x = hovered ? Math.sin(clock * 6) * 0.04 : 0;
-        w.letter.position.y = 2.115 + (hovered ? 0.05 : 0);
-        if (phase === "letter") {
-          ray.setFromCamera(pointer, w.camera);
-          const hit = ray.intersectObject(w.letterHit).length > 0;
-          if (hit !== hovered) {
-            hovered = hit;
-            host.style.cursor = hit ? "pointer" : "";
-            showCard(hit);
-          }
-          if (hovered) placeCard();
-        }
+        w.letter.position.z = 0.2 + (1 - Math.pow(1 - out, 3)) * 0.75;
+        if (phase === "out" && out >= 1) startPan();
       }
-      const drift = reduced ? 0 : Math.sin(clock * 0.25) * 0.25;
-      const portrait = w.camera.aspect < 1;
-      look.x = portrait ? 1.55 : 0.7;
-      w.camera.position.set(camBase.x + (portrait ? 1.4 : 0) + px * 0.5 + drift, camBase.y + py * 0.2, camBase.z);
-      w.camera.lookAt(look);
+      w.letter.getWorldPosition(envWorld);
+
+      if (phase === "pan" || phase === "inspect" || phase === "opening" || phase === "read") {
+        // camera swings up to look straight down on the envelope
+        pan = Math.min(1, pan + dt / (reduced ? 0.05 : 1.6));
+        const k = ease(pan);
+        const target = envWorld.clone().add(new THREE.Vector3(0, 1.3, 0.34));
+        w.camera.position.lerpVectors(panFrom, target, k);
+        look.lerpVectors(lookFrom, envWorld, k);
+        w.camera.lookAt(look);
+        if (phase === "pan" && pan >= 1) inspect();
+      } else {
+        const portrait = w.camera.aspect < 1;
+        look.x = portrait ? 1.55 : 0.7;
+        const drift = reduced ? 0 : Math.sin(clock * 0.25) * 0.25;
+        w.camera.position.set(camBase.x + (portrait ? 1.4 : 0) + px * 0.5 + drift, camBase.y + py * 0.2, camBase.z);
+        w.camera.lookAt(look);
+      }
+
+      // hover glow on the envelope while it waits to be opened
+      if (phase === "inspect") {
+        ray.setFromCamera(pointer, w.camera);
+        const hit = ray.intersectObject(w.letterHit).length > 0;
+        if (hit !== hovered) {
+          hovered = hit;
+          host.style.cursor = hit ? "pointer" : "";
+        }
+        const glow = hovered ? 0.18 + Math.sin(clock * 6) * 0.06 : 0.04 + Math.sin(clock * 3) * 0.03;
+        w.envTop.emissive.setRGB(glow, glow * 0.8, glow * 0.4);
+        w.letter.position.y = 2.115 + (hovered ? 0.02 : 0);
+      }
+
+      // the flap lifts, then the letter flies out of the top and away
+      if (phase === "opening") {
+        openT += dt * (reduced ? 4 : 1);
+        const f = Math.min(1, openT / 0.5);
+        w.flapPivot.rotation.x = -2.8 * ease(f);
+        const s = Math.max(0, Math.min(1, (openT - 0.45) / 0.9));
+        w.sheet.position.y = 0.01 + s * 0.9 + Math.max(0, s - 0.5) * 1.2;
+        w.sheet.position.z = -s * 0.55;
+        w.sheet.rotation.x = s * 0.5;
+        if (openT > 1.6) phase = "read";
+      }
+
       for (const [i, c] of w.clouds.entries()) {
         c.position.x += dt * (0.4 + i * 0.05);
         if (c.position.x > 60) c.position.x = -60;
@@ -436,69 +525,54 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
       unfit();
       timers.forEach(clearTimeout);
       host.removeEventListener("pointermove", onMove);
-      host.removeEventListener("pointerleave", onLeave);
       host.removeEventListener("click", onClick);
       window.removeEventListener("keydown", onKey);
       disposeAll(w.scene, renderer);
     };
-  }, [reduced, onDone]);
+  }, [reduced, leave]);
 
   return (
     <div ref={hostRef} className={styles.scene}>
       <div ref={glRef} className={styles.gl} />
 
-      <div className={styles.dialog} data-dialog="" onClick={() => advanceRef.current()}>
-        <span className={styles.who}>Mailbox</span>
-        <span ref={sayRef} className={styles.say} aria-hidden="true" />
-        <span ref={moreRef} className={styles.more} aria-hidden="true" hidden>
-          ▼
-        </span>
-        <button type="button" className="visually-hidden" onClick={() => advanceRef.current()}>
-          Continue
-        </button>
-      </div>
+      {!reading && (
+        <div className={styles.dialog} data-dialog="" onClick={() => advanceRef.current()}>
+          <span className={styles.who}>Mailbox</span>
+          <span ref={sayRef} className={styles.say} aria-hidden="true" />
+          <span ref={moreRef} className={styles.more} aria-hidden="true" hidden>
+            ▼
+          </span>
+          <button type="button" className="visually-hidden" onClick={() => advanceRef.current()}>
+            Continue
+          </button>
+        </div>
+      )}
       <p className="visually-hidden" aria-live="polite">
         Mailbox: {spoken}
       </p>
 
-      <div ref={cardRef} className={styles.card} hidden aria-hidden="true">
-        <Crown className={styles.crown} />
-        <span className={styles.for}>For the Lost Visitor.</span>
-        <span className={styles.what}>
-          An invitation from the Queen
-          <br />
-          to find your way home.
-        </span>
-      </div>
-
-      {letterOut && !opening && (
-        <button
-          type="button"
-          className={styles.read}
-          onClick={() => openRef.current()}
-          onFocus={() => cardFocusRef.current(true)}
-          onBlur={() => cardFocusRef.current(false)}
-        >
-          Open the letter
+      {canOpen && (
+        <button type="button" className={styles.read} onClick={() => openRef.current()}>
+          Open the envelope
         </button>
       )}
 
-      {opening && (
-        <div className={styles.openLayer} data-stage={opening}>
-          <div className={styles.env}>
-            <div className={styles.envBack} />
-            <div className={styles.sheet}>
-              <Crown className={styles.sheetCrown} />
-              <span className={styles.q}>For the Lost Visitor.</span>
-              <span className={styles.body}>
-                The Queen regrets that the page you were looking for has moved. You are invited to find your way home
-                by way of the Rabbit Hole, at once.
-              </span>
-              <span className={styles.from}>Returned from {path}</span>
-            </div>
-            <div className={styles.envFront} />
-            <div className={styles.envFlap} />
-          </div>
+      {reading && (
+        <div className={styles.paperLayer}>
+          <article className={styles.paper} aria-labelledby="queen-letter">
+            <Crown className={styles.paperCrown} />
+            <h2 id="queen-letter" className={styles.q}>
+              For the Lost Visitor.
+            </h2>
+            <p className={styles.body}>
+              The Queen regrets that the page you were looking for has moved. You are invited to find your way home by
+              way of the Rabbit Hole, at once.
+            </p>
+            <p className={styles.from}>Returned from {path}</p>
+            <button ref={goRef} type="button" className={styles.go} onClick={leave}>
+              Down the rabbit hole
+            </button>
+          </article>
         </div>
       )}
       <div className={styles.black} data-on={black ? "" : undefined} />

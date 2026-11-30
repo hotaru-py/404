@@ -9,18 +9,28 @@ import styles from "./chute.module.css";
 
 /*
  * Level 1, film-lit 3D: the post office's letter chute. Every segment of the
- * broken URL is one floor with one ledge. Steer the falling letter; if it
- * lands on a ledge, steer it off the edge. Every ledge it passes gets a wax
- * seal. Land it in the RETURN slot at the bottom.
+ * broken URL is one floor with one ledge. Steer the falling letter past the
+ * Queen's playing-card gardeners (Two, Five and Seven, from the book), who
+ * patrol between the ledges. Three hearts; touch a card and lose one. Pick up
+ * stamps on the way. Land in the RETURN slot. Lose every heart and it's
+ * "Off with its head!" and try again.
  */
 
 const HALF = 2.3; // inner half-width of the chute
 const LH = 0.5; // letter half-width
 const LEDGE = 2.9; // ledge length from its wall
-const SPACING = 5;
-const FALL = 2.4; // units per second
+const SPACING = 5.2;
+const FALL = 2.3; // units per second on the first floor
 const SLOT = { x0: -0.85, x1: 0.85 };
+const HEARTS = 3;
 const FALLBACK = ["/lost", "/dead", "/mail", "/nope", "/gone", "/away"];
+const CARDS = [
+  { rank: "2", suit: "♠", red: false },
+  { rank: "5", suit: "♠", red: false },
+  { rank: "7", suit: "♠", red: false },
+  { rank: "9", suit: "♥", red: true },
+  { rank: "10", suit: "♦", red: true },
+];
 
 interface Ledge {
   y: number;
@@ -28,6 +38,19 @@ interface Ledge {
   x0: number;
   x1: number;
   label: string;
+}
+interface Guard {
+  mesh: THREE.Mesh;
+  name: string;
+  y: number;
+  speed: number;
+  phase: number;
+}
+interface Stamp {
+  mesh: THREE.Mesh;
+  x: number;
+  y: number;
+  taken: boolean;
 }
 
 function makeLedges(path: string): Ledge[] {
@@ -50,13 +73,90 @@ function makeLedges(path: string): Ledge[] {
 
 const overlaps = (x: number, l: { x0: number; x1: number }) => x + LH > l.x0 + 0.05 && x - LH < l.x1 - 0.05;
 
+function cardTexture(rank: string, suit: string, red: boolean): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 200;
+  c.height = 288;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fffdf6";
+  g.beginPath();
+  g.roundRect(4, 4, 192, 280, 18);
+  g.fill();
+  g.strokeStyle = "#2b2320";
+  g.lineWidth = 6;
+  g.stroke();
+  g.fillStyle = red ? "#c4252f" : "#1a1220";
+  g.font = "700 46px Georgia, serif";
+  g.fillText(rank, 18, 54);
+  g.font = "120px Georgia, serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(suit, 100, 160);
+  // a little face: the gardeners are cards with arms and legs, after all
+  g.fillStyle = "#1a1220";
+  g.beginPath();
+  g.arc(78, 228, 7, 0, Math.PI * 2);
+  g.arc(122, 228, 7, 0, Math.PI * 2);
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function stampTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 120;
+  c.height = 144;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fffdf6";
+  g.fillRect(0, 0, 120, 144);
+  // perforated edge
+  g.fillStyle = "rgba(0,0,0,0)";
+  g.globalCompositeOperation = "destination-out";
+  for (let x = 6; x < 120; x += 12) {
+    g.beginPath();
+    g.arc(x, 0, 5, 0, Math.PI * 2);
+    g.arc(x, 144, 5, 0, Math.PI * 2);
+    g.fill();
+  }
+  for (let y = 6; y < 144; y += 12) {
+    g.beginPath();
+    g.arc(0, y, 5, 0, Math.PI * 2);
+    g.arc(120, y, 5, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalCompositeOperation = "source-over";
+  g.fillStyle = "#ef476f";
+  g.fillRect(14, 14, 92, 116);
+  g.fillStyle = "#fffdf6";
+  g.font = "64px Georgia, serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("♥", 60, 66);
+  g.font = "700 20px Georgia, serif";
+  g.fillText("1d", 60, 116);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const glRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<() => void>(() => {});
+  const tryAgainRef = useRef<HTMLButtonElement>(null);
   const steer = useSteer();
   const input = steer.input;
-  const [note, setNote] = useState("Steer the letter with ← →, A and D, or the arrow buttons.");
-  const [won, setWon] = useState(false);
+  const [note, setNote] = useState("Steer with ← → or the arrow buttons. Dodge the Queen’s cards; grab the stamps.");
+  const [hearts, setHearts] = useState(HEARTS);
+  const [got, setGot] = useState(0);
+  // one stamp above the first ledge, two per floor
+  const totalStamps = 1 + 2 * makeLedges(path).length;
+  const [state, setState] = useState<"play" | "won" | "over">("play");
+
+  useEffect(() => {
+    if (state === "over") tryAgainRef.current?.focus({ preventScroll: true });
+  }, [state]);
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -94,7 +194,6 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
     addBox(0.3, height, 3.2, wood, -HALF - 0.15, midY, 0);
     addBox(0.3, height, 3.2, wood, HALF + 0.15, midY, 0);
     addBox(5.2, height, 0.3, darkWood, 0, midY, -1.6);
-    // pigeonholes lining the back wall
     const rows = Math.ceil(height / 0.7);
     const cubbies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.06, 0.25), std(0x7a4e33, 0.8), rows * 7);
     const m4 = new THREE.Matrix4();
@@ -119,7 +218,6 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
       scene.add(seal);
       return seal;
     });
-    // the floor, with the RETURN slot in the middle
     addBox(HALF + SLOT.x0, 0.4, 2.6, wood, (-HALF + SLOT.x0) / 2, bottom - 0.2, 0);
     addBox(HALF - SLOT.x1, 0.4, 2.6, wood, (HALF + SLOT.x1) / 2, bottom - 0.2, 0);
     addBox(SLOT.x1 - SLOT.x0, 0.2, 2.6, std(0x120a0c, 0.9), 0, bottom - 0.6, 0);
@@ -127,8 +225,39 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
     ret.position.set(0, bottom + 0.9, 0.9);
     scene.add(ret);
 
+    // ---- the Queen's cards: one per floor, two from the second floor down ----
+    const cardGeo = new THREE.PlaneGeometry(0.5, 0.72);
+    const guards: Guard[] = [];
+    let ci = 0;
+    for (let i = 0; i < ledges.length; i++) {
+      const gapTop = ledges[i].y;
+      const ys = i === 0 ? [gapTop - SPACING * 0.55] : [gapTop - SPACING * 0.35, gapTop - SPACING * 0.75];
+      for (const y of ys) {
+        const c = CARDS[ci++ % CARDS.length];
+        const mesh = new THREE.Mesh(cardGeo, new THREE.MeshStandardMaterial({ map: cardTexture(c.rank, c.suit, c.red), roughness: 0.6, side: THREE.DoubleSide }));
+        mesh.castShadow = true;
+        mesh.position.set(0, y, 0.35);
+        scene.add(mesh);
+        guards.push({ mesh, name: `${c.rank === "10" ? "Ten" : ["", "", "Two", "", "", "Five", "", "Seven", "", "Nine"][Number(c.rank)]} of ${c.red ? (c.suit === "♥" ? "Hearts" : "Diamonds") : "Spades"}`, y, speed: 1.1 + i * 0.25 + Math.random() * 0.3, phase: Math.random() * Math.PI * 2 });
+      }
+    }
+
+    // ---- stamps to collect ----
+    const stampGeo = new THREE.PlaneGeometry(0.3, 0.36);
+    const stampMat = new THREE.MeshStandardMaterial({ map: stampTexture(), roughness: 0.5, transparent: true, side: THREE.DoubleSide, emissive: 0x331018 });
+    const stampList: Stamp[] = [];
+    const stampYs = [0.2, ...ledges.flatMap((l, i) => [l.y - SPACING * (i === 0 ? 0.25 : 0.55), l.y - SPACING * 0.92])];
+    for (const y of stampYs) {
+      const x = (Math.random() * 2 - 1) * (HALF - 0.6);
+      const mesh = new THREE.Mesh(stampGeo, stampMat);
+      mesh.position.set(x, y, 0.4);
+      scene.add(mesh);
+      stampList.push({ mesh, x, y, taken: false });
+    }
+
     const env = new THREE.Group();
-    const paper = new THREE.Mesh(new THREE.BoxGeometry(LH * 2, 0.05, 0.7), std(0xfbf3e1, 0.7));
+    const paperMat = std(0xfbf3e1, 0.7);
+    const paper = new THREE.Mesh(new THREE.BoxGeometry(LH * 2, 0.05, 0.7), paperMat);
     paper.castShadow = true;
     env.add(paper);
     const s = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 20), sealMat);
@@ -141,22 +270,59 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
     let y = 2;
     let vx = 0;
     let resting: number | "floor" | null = null;
-    let done = false;
+    let mode: "play" | "won" | "over" = "play";
     let t = 0;
     let camY = y;
+    let lives = HEARTS;
+    let safeUntil = 0;
+    let shake = 0;
+    let got = 0;
     const stamped = new Set<number>();
+    let doneTimer = 0;
     const stamp = (i: number) => {
       if (stamped.has(i)) return;
       stamped.add(i);
       seals[i].visible = true;
     };
-    let doneTimer = 0;
+    const reset = () => {
+      x = 0;
+      y = 2;
+      vx = 0;
+      resting = null;
+      mode = "play";
+      camY = y;
+      lives = HEARTS;
+      safeUntil = t + 1;
+      got = 0;
+      stamped.clear();
+      seals.forEach((sl) => (sl.visible = false));
+      stampList.forEach((st) => {
+        st.taken = false;
+        st.mesh.visible = true;
+      });
+      setHearts(HEARTS);
+      setGot(0);
+      setState("play");
+      setNote("Again! Dodge the cards, grab the stamps.");
+    };
+    retryRef.current = reset;
 
     const stop = runLoop(host, (dt) => {
       t += dt;
-      if (!done) {
+      // the cards patrol whatever the letter is doing
+      for (const gd of guards) {
+        const span = HALF - 0.35;
+        gd.mesh.position.x = Math.sin(t * gd.speed + gd.phase) * span;
+        gd.mesh.rotation.y = reduced ? 0 : Math.sin(t * gd.speed * 2 + gd.phase) * 0.35;
+        gd.mesh.position.y = gd.y + (reduced ? 0 : Math.abs(Math.sin(t * gd.speed * 3 + gd.phase)) * 0.08);
+      }
+      for (const st of stampList) if (!st.taken) st.mesh.rotation.y = reduced ? 0 : t * 2.2;
+
+      if (mode === "play") {
+        const floor = Math.max(0, Math.min(ledges.length, Math.floor((2 - y) / SPACING)));
+        const fall = FALL * (1 + floor * 0.1) * (reduced ? 1.2 : 1);
         const dir = input.read();
-        vx += (dir * 5.5 - vx) * Math.min(1, dt * 9);
+        vx += (dir * 5.6 - vx) * Math.min(1, dt * 9);
         x = Math.max(-HALF + LH, Math.min(HALF - LH, x + vx * dt));
 
         if (typeof resting === "number") {
@@ -165,7 +331,7 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
           if (x - LH >= SLOT.x0 - 0.15 && x + LH <= SLOT.x1 + 0.15) resting = null;
         }
         if (resting === null) {
-          const ny = y - FALL * dt * (reduced ? 1.4 : 1);
+          const ny = y - fall * dt;
           for (let i = 0; i < ledges.length; i++) {
             const l = ledges[i];
             if (y >= l.y && ny < l.y && overlaps(x, l)) {
@@ -176,15 +342,14 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
             }
             if (ny < l.y - 0.4) stamp(i);
           }
-          if (resting === null) y = ny;
-          else y = ledges[resting].y;
+          y = resting === null ? ny : ledges[resting].y;
           if (resting === null && y <= bottom) {
             if (x - LH >= SLOT.x0 - 0.15 && x + LH <= SLOT.x1 + 0.15) {
-              done = true;
+              mode = "won";
               y = bottom - 0.4;
-              setWon(true);
-              setNote("Returned to sender! Off to the sorting room.");
-              doneTimer = window.setTimeout(onDone, reduced ? 900 : 2200);
+              setState("won");
+              setNote(`Returned to sender, with ${got} of ${stampList.length} stamps! Off to the sorting room.`);
+              doneTimer = window.setTimeout(onDone, reduced ? 1200 : 2600);
             } else {
               y = bottom;
               resting = "floor";
@@ -192,15 +357,48 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
             }
           }
         }
+
+        // cards: lose a heart, a moment of safety, a shove away from the card
+        if (t > safeUntil) {
+          for (const gd of guards) {
+            if (Math.abs(gd.mesh.position.x - x) < LH + 0.22 && Math.abs(gd.mesh.position.y - y) < 0.42) {
+              lives -= 1;
+              safeUntil = t + 1.3;
+              shake = reduced ? 0 : 0.35;
+              vx = Math.sign(x - gd.mesh.position.x || 1) * 6;
+              setHearts(lives);
+              if (lives <= 0) {
+                mode = "over";
+                setState("over");
+                setNote(`The ${gd.name} caught your letter.`);
+              } else setNote(`Ouch! The ${gd.name}. ${lives} ${lives === 1 ? "heart" : "hearts"} left.`);
+              break;
+            }
+          }
+        }
+        // stamps
+        for (const st of stampList) {
+          if (!st.taken && Math.abs(st.x - x) < LH + 0.1 && Math.abs(st.y - y) < 0.35) {
+            st.taken = true;
+            st.mesh.visible = false;
+            got += 1;
+            setGot(got);
+          }
+        }
       }
+
       env.position.set(x, y + 0.05, 0.3);
-      const flutter = resting === null && !done && !reduced;
-      env.rotation.z = flutter ? Math.sin(t * 3.1) * 0.3 + vx * 0.05 : vx * 0.04;
-      env.rotation.x = flutter ? 0.3 + Math.sin(t * 2.3) * 0.22 : 0.1;
-      // reduced motion: the camera cuts between floors instead of falling with the letter
+      const falling = resting === null && mode === "play" && !reduced;
+      env.rotation.z = falling ? Math.sin(t * 3.1) * 0.3 + vx * 0.05 : vx * 0.04;
+      env.rotation.x = falling ? 0.3 + Math.sin(t * 2.3) * 0.22 : 0.1;
+      // flash while safe after a hit
+      env.visible = mode !== "play" || t > safeUntil || Math.floor(t * 12) % 2 === 0;
+
       const target = reduced ? Math.round(y / SPACING) * SPACING : y;
       camY += (target - camY) * Math.min(1, dt * (reduced ? 30 : 3));
-      camera.position.set(x * 0.2, camY + 1.8, 8.4);
+      shake = Math.max(0, shake - dt);
+      const sx = shake ? (Math.random() - 0.5) * shake * 0.6 : 0;
+      camera.position.set(x * 0.2 + sx, camY + 1.8, 8.4);
       camera.lookAt(0, camY - 0.7, 0);
       key.position.set(2, camY + 8, 6);
       key.target.position.set(0, camY - 1, 0);
@@ -222,10 +420,36 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
       <p className={styles.note} aria-live="polite">
         {note}
       </p>
-      {won && (
+      <div className={styles.hud} aria-label={`${hearts} hearts left, ${got} of ${totalStamps} stamps`} role="status">
+        <span className={styles.hearts} aria-hidden="true">
+          {Array.from({ length: HEARTS }, (_, i) => (
+            <svg key={i} viewBox="0 0 24 22" data-lost={i >= hearts ? "" : undefined}>
+              <path d="M12 21 2.6 11.6A5.6 5.6 0 0 1 12 4.2a5.6 5.6 0 0 1 9.4 7.4Z" />
+            </svg>
+          ))}
+        </span>
+        <span className={styles.count} aria-hidden="true">
+          Stamps {got}/{totalStamps}
+        </span>
+      </div>
+      {state === "won" && (
         <p className={styles.stamp} aria-hidden="true">
           Return to sender
         </p>
+      )}
+      {state === "over" && (
+        <div className={styles.over} role="alertdialog" aria-labelledby="off-with" aria-describedby="off-with-why">
+          <p className={styles.overKicker}>The Queen of Hearts</p>
+          <h2 id="off-with" className={styles.overTitle}>
+            &ldquo;Off with its head!&rdquo;
+          </h2>
+          <p id="off-with-why" className={styles.overWhy}>
+            {note} You can try again, or skip this level.
+          </p>
+          <button ref={tryAgainRef} type="button" className={styles.again} onClick={() => retryRef.current()}>
+            Try again
+          </button>
+        </div>
       )}
       <div className={styles.pad}>
         <HoldButton dir={-1} input={input} label="Steer left" />

@@ -123,6 +123,66 @@ if (scenario === "all" || scenario === "tower") {
   console.log("tower meter:", await evaluate(`document.querySelector('[class*="meter"] em')?.textContent`));
 }
 
+if (scenario === "intro2") {
+  // talk, envelope out, camera pans to the top view; open it; the letter flies out and slides in
+  await viewport(1440, 900);
+  await go("/deep/missing/route");
+  for (let i = 0; i < 40; i++) {
+    await sleep(1000);
+    if (await evaluate(`[...document.querySelectorAll("button")].some((b) => /Open the envelope/.test(b.textContent))`)) break;
+  }
+  await shot("intro2-1-top-view");
+  await key(...ENTER);
+  await sleep(1500);
+  await shot("intro2-2-opening");
+  for (let i = 0; i < 20; i++) {
+    await sleep(1000);
+    if (await evaluate(`!!document.querySelector('[aria-labelledby="queen-letter"]')`)) break;
+  }
+  await sleep(1200);
+  await shot("intro2-3-paper");
+}
+
+if (scenario === "chute2") {
+  // hands off: the cards should catch the letter, and hearts should drop
+  await viewport(1440, 900);
+  await go("/deep/missing/route?scene=chute");
+  await sleep(9000);
+  await shot("chute2-1-play");
+  for (let i = 0; i < 40; i++) {
+    await sleep(1000);
+    const over = await evaluate(`!!document.querySelector('[role="alertdialog"]')`);
+    if (over) break;
+  }
+  console.log("hud:", await evaluate(`document.querySelector('[role="status"]')?.getAttribute("aria-label")`));
+  await shot("chute2-2-end");
+}
+
+if (scenario === "chuteover") {
+  // weave left and right through the floors until the cards catch the letter
+  await viewport(1440, 900);
+  await go("/deep/missing/route?scene=chute");
+  await sleep(2000);
+  for (let i = 0; i < 45; i++) {
+    await key(...(i % 2 ? RIGHT : LEFT), 900);
+    if (await evaluate(`!!document.querySelector('[role="alertdialog"]')`)) break;
+  }
+  console.log("hud:", await evaluate(`document.querySelector('[role="status"]')?.getAttribute("aria-label")`));
+  console.log("game over shown:", await evaluate(`!!document.querySelector('[role="alertdialog"]')`));
+  await shot("chuteover-1");
+}
+
+if (scenario === "roomkeys") {
+  // arrow keys must turn the room with no click first
+  await viewport(1440, 900);
+  await go("/nope?scene=room");
+  await sleep(2500);
+  await shot("roomkeys-1-before");
+  await key(...RIGHT, 2500);
+  await sleep(500);
+  await shot("roomkeys-2-after-right");
+}
+
 if (scenario === "towerwin") {
   // A one-segment URL has the lowest door. Drop straight down until the stack holds, then watch the climb.
   await viewport(1440, 900);
@@ -138,9 +198,9 @@ if (scenario === "towerwin") {
   }
   await shot("towerwin-1-holding");
   await sleep(3200);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 9; i++) {
     await shot(`towerwin-2-climb-${i}`);
-    await sleep(700);
+    await sleep(800);
   }
 }
 

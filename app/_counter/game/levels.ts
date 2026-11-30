@@ -8,7 +8,9 @@
  *   1–4  decoy cubbies, labelled with the visitor's URL segments
  *
  * Alice is 12px across, so a gap needs two clear cells between shelves.
- * Deeper URLs draw from harder tiers. `npm run test:room` proves every
+ * HOME is always the cubby at the end of the longest route; the 404
+ * cubbies are the ones you pass on the way. Deeper URLs draw from harder
+ * tiers: 5–8 turns, then 9–10, then 11. `npm run test:room` proves every
  * level is winnable with 45° turns and reports how many it takes.
  */
 import { OUTER_WALLS, type Cubby, type Level, type Rect } from "./room.ts";
@@ -19,51 +21,13 @@ const GRID = 12;
 
 export interface LevelDef {
   id: string;
-  tier: 1 | 2 | 3 | 4;
+  tier: 1 | 2 | 3;
   startTheta: number;
   map: string[];
 }
 
 const BASE: LevelDef[] = [
   // ---- tier 1: one idea each ----
-  {
-    id: "topsy",
-    tier: 1,
-    startTheta: 0.3,
-    map: [
-      "HHH|..|11111",
-      "HHH|..|11111",
-      "...|..|.....",
-      "............",
-      "............",
-      "............",
-      "............",
-      "............",
-      "............",
-      "............",
-      ".A..........",
-      "............",
-    ],
-  },
-  {
-    id: "ledge",
-    tier: 1,
-    startTheta: -0.3,
-    map: [
-      "1111|...|HHH",
-      "1111|...|HHH",
-      "....|...|...",
-      "............",
-      "............",
-      "=========...",
-      "............",
-      "............",
-      "............",
-      "............",
-      "..A.........",
-      "............",
-    ],
-  },
 
   // ---- tiers 2–4: tiers are set by how many turns the solver needs ----
   {
@@ -71,8 +35,8 @@ const BASE: LevelDef[] = [
     tier: 2,
     startTheta: 0.3,
     map: [
-      "HHH|....|111",
-      "HHH|....|111",
+      "111|....|HHH",
+      "111|....|HHH",
       "...|....|...",
       "............",
       "............",
@@ -87,7 +51,7 @@ const BASE: LevelDef[] = [
   },
   {
     id: "crate",
-    tier: 3,
+    tier: 1,
     startTheta: -0.3,
     map: [
       "111|.HHH.|22",
@@ -106,7 +70,7 @@ const BASE: LevelDef[] = [
   },
   {
     id: "landing",
-    tier: 4,
+    tier: 2,
     startTheta: 0.3,
     map: [
       "1111|...|HHH",
@@ -125,7 +89,7 @@ const BASE: LevelDef[] = [
   },
   {
     id: "switchback",
-    tier: 4,
+    tier: 3,
     startTheta: 0.3,
     map: [
       "111|HHHH|222",
@@ -144,11 +108,11 @@ const BASE: LevelDef[] = [
   },
   {
     id: "pantry",
-    tier: 2,
+    tier: 1,
     startTheta: 0.2,
     map: [
-      "HHH|..|11111",
-      "HHH|..|11111",
+      "111|..|HHHHH",
+      "111|..|HHHHH",
       "...|..|.....",
       "............",
       "............",
@@ -166,8 +130,8 @@ const BASE: LevelDef[] = [
     tier: 3,
     startTheta: 0.3,
     map: [
-      "11|...HHH|22",
-      "11|...HHH|22",
+      "11|...222|HH",
+      "11|...222|HH",
       "..|......|..",
       "............",
       "....====....",
@@ -182,7 +146,7 @@ const BASE: LevelDef[] = [
   },
   {
     id: "warren",
-    tier: 3,
+    tier: 2,
     startTheta: -0.3,
     map: [
       "11|.HHHH.|22",
@@ -201,7 +165,7 @@ const BASE: LevelDef[] = [
   },
   {
     id: "burrow",
-    tier: 2,
+    tier: 1,
     startTheta: -0.3,
     map: [
       "11|222|..HHH",
@@ -216,6 +180,44 @@ const BASE: LevelDef[] = [
       "............",
       "333|.A..|444",
       "333|....|444",
+    ],
+  },
+  {
+    id: "maze",
+    tier: 2,
+    startTheta: -0.3,
+    map: [
+      "11|.HHHH.|22",
+      "11|.HHHH.|22",
+      "..|......|..",
+      "............",
+      "........|...",
+      "........|...",
+      "...=========",
+      "............",
+      "............",
+      "=========...",
+      "....|...A...",
+      "....|.......",
+    ],
+  },
+  {
+    id: "sidecar",
+    tier: 3,
+    startTheta: 0.3,
+    map: [
+      "11|......|22",
+      "11|......|22",
+      "..|......|..",
+      "===.........",
+      "HHH.........",
+      "HHH.........",
+      "=========...",
+      "............",
+      "............",
+      "...=========",
+      "....A.......",
+      "............",
     ],
   },
 ];
@@ -233,7 +235,7 @@ function mirror(def: LevelDef): LevelDef {
 
 export const LEVELS: LevelDef[] = [...BASE, ...BASE.map(mirror)];
 
-const FALLBACK_LABELS = ["LOST", "DEAD", "MAIL", "NOPE"];
+const FALLBACK_LABELS = ["LOST", "DEAD", "MAIL", "GONE"];
 
 /** URL segments become decoy labels: upper case, 5 characters, our font only. */
 export function labelsFromPath(path: string): string[] {
@@ -245,9 +247,10 @@ export function labelsFromPath(path: string): string[] {
   return FALLBACK_LABELS.map((f, i) => segs[i] ?? f);
 }
 
-export function tierForPath(path: string): 1 | 2 | 3 | 4 {
+/** One directory is tier 1 (still a proper puzzle), two is tier 2, three or more is tier 3. */
+export function tierForPath(path: string): 1 | 2 | 3 {
   const depth = path.split("/").filter(Boolean).length;
-  return Math.max(1, Math.min(4, depth)) as 1 | 2 | 3 | 4;
+  return Math.max(1, Math.min(3, depth)) as 1 | 2 | 3;
 }
 
 /** A random level for this URL's tier, avoiding `avoidId` when possible. */

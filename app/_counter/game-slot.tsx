@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
@@ -256,22 +255,36 @@ export function GameSlot({
     return () => document.removeEventListener("keydown", onKey);
   }, [zoomed]);
 
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const c = ctrl.current;
-    if (!c) return;
-    const dir = KEY_DIR[e.key];
-    if (dir) {
-      e.preventDefault();
-      if (!e.repeat) c.press(dir);
-    } else if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      c.advance();
-    }
-  };
-  const onKeyUp = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const dir = KEY_DIR[e.key];
-    if (dir) ctrl.current?.release(dir);
-  };
+  // Keys work from the first moment, wherever focus is: no click on the screen needed.
+  // Enter and Space are left alone on buttons and links so those still activate.
+  useEffect(() => {
+    const onDown = (e: KeyboardEvent) => {
+      const c = ctrl.current;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (!c || target?.closest("input, textarea, select")) return;
+      const dir = KEY_DIR[e.key];
+      if (dir) {
+        e.preventDefault();
+        if (!e.repeat) c.press(dir);
+      } else if ((e.key === "Enter" || e.key === " ") && !target?.closest("button, a")) {
+        e.preventDefault();
+        c.advance();
+      }
+    };
+    const onUp = (e: KeyboardEvent) => {
+      const dir = KEY_DIR[e.key];
+      if (dir) ctrl.current?.release(dir);
+    };
+    const onBlur = () => ctrl.current?.cancel();
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
 
   return (
     <div className={styles.deck}>
@@ -297,9 +310,6 @@ export function GameSlot({
               aria-roledescription="game"
               aria-label="The tilted sorting room"
               aria-describedby="game-help"
-              onKeyDown={onKeyDown}
-              onKeyUp={onKeyUp}
-              onBlur={() => ctrl.current?.cancel()}
             >
               <canvas ref={canvasRef} className={styles.canvas} width={160} height={144} aria-hidden="true" />
               {!ready && (
