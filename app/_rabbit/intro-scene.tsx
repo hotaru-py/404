@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { SceneProps } from "./experience";
-import { disposeAll, fitTo, gradientTexture, makeRenderer, runLoop, std } from "./three-kit";
+import { disposeAll, fitTo, precompile, gradientTexture, makeRenderer, runLoop, std } from "./three-kit";
 import styles from "./intro.module.css";
 
 /*
@@ -430,7 +430,7 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
     window.addEventListener("keydown", onKey);
 
     startLine(0);
-    const stop = runLoop(host, (dt) => {
+    const tick = (dt: number) => {
       clock += dt;
       if (phase === "talk") {
         typeT += dt * (reduced ? 400 : 26);
@@ -518,9 +518,21 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
         if (c.position.x > 60) c.position.x = -60;
       }
       renderer.render(w.scene, w.camera);
-    });
+    };
+    // Compile every shader before the first frame, in parallel where the browser
+    // supports it, so the main thread isn't blocked by shader compilation.
+    let stop = () => {};
+    let cancelled = false;
+    w.letter.visible = true; // compile the envelope too, so its reveal doesn't hitch
+    precompile(renderer, w.scene, w.camera)
+      .catch(() => {})
+      .then(() => {
+        w.letter.visible = false;
+        if (!cancelled) stop = runLoop(host, tick);
+      });
 
     return () => {
+      cancelled = true;
       stop();
       unfit();
       timers.forEach(clearTimeout);
@@ -536,16 +548,20 @@ export default function IntroScene({ path, reduced, onDone }: SceneProps) {
       <div ref={glRef} className={styles.gl} />
 
       {!reading && (
-        <div className={styles.dialog} data-dialog="" onClick={() => advanceRef.current()}>
+        // The whole box is the Continue button, so keyboard focus lands somewhere you can see.
+        <button
+          type="button"
+          className={styles.dialog}
+          data-dialog=""
+          aria-label="Continue"
+          onClick={() => advanceRef.current()}
+        >
           <span className={styles.who}>Mailbox</span>
           <span ref={sayRef} className={styles.say} aria-hidden="true" />
           <span ref={moreRef} className={styles.more} aria-hidden="true" hidden>
             ▼
           </span>
-          <button type="button" className="visually-hidden" onClick={() => advanceRef.current()}>
-            Continue
-          </button>
-        </div>
+        </button>
       )}
       <p className="visually-hidden" aria-live="polite">
         Mailbox: {spoken}

@@ -29,6 +29,11 @@
   border: 4px solid #1a1220;
   box-shadow: 0 0 0 4px #fffaf0, 0 0 0 8px #1a1220;
   cursor: pointer;
+  text-align: left;
+}
+.dialog:focus-visible {
+  outline: 4px solid #3a6fd8;
+  outline-offset: 10px;
 }
 .who {
   flex: none;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { SceneProps } from "./experience";
 import { HoldButton, useSteer } from "./steer";
-import { disposeAll, fitTo, gradientTexture, labelSprite, makeRenderer, runLoop, std } from "./three-kit";
+import { disposeAll, fitTo, precompile, gradientTexture, labelSprite, makeRenderer, runLoop, std } from "./three-kit";
 import styles from "./chute.module.css";
 
 /*
@@ -307,7 +307,7 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
     };
     retryRef.current = reset;
 
-    const stop = runLoop(host, (dt) => {
+    const tick = (dt: number) => {
       t += dt;
       // the cards patrol whatever the letter is doing
       for (const gd of guards) {
@@ -404,9 +404,19 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
       key.target.position.set(0, camY - 1, 0);
       glow.position.set(x, y + 0.6, 1);
       renderer.render(scene, camera);
-    });
+    };
+    // Compile every shader before the first frame, in parallel where the browser
+    // supports it, so the main thread isn't blocked by shader compilation.
+    let stop = () => {};
+    let cancelled = false;
+    precompile(renderer, scene, camera)
+      .catch(() => {})
+      .then(() => {
+        if (!cancelled) stop = runLoop(host, tick);
+      });
 
     return () => {
+      cancelled = true;
       stop();
       unfit();
       clearTimeout(doneTimer);

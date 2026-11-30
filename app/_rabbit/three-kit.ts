@@ -4,12 +4,28 @@
  */
 import * as THREE from "three";
 
+/**
+ * Phones, tablets, machines with 4 or fewer cores, or Data Saver: draw at a
+ * lower pixel density, skip antialiasing and shadows, and cap at 30 fps.
+ * The scenes look nearly the same and the main thread stays free.
+ */
+export function lowPower(): boolean {
+  if (typeof window === "undefined") return false;
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  return (
+    window.matchMedia("(pointer: coarse)").matches ||
+    (nav.hardwareConcurrency ?? 8) <= 4 ||
+    nav.connection?.saveData === true
+  );
+}
+
 export function makeRenderer(host: HTMLElement): THREE.WebGLRenderer {
-  const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const low = lowPower();
+  const r = new THREE.WebGLRenderer({ antialias: !low, powerPreference: low ? "low-power" : "high-performance" });
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : 1.75));
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.0;
-  r.shadowMap.enabled = true;
+  r.shadowMap.enabled = !low;
   r.shadowMap.type = THREE.PCFShadowMap;
   r.domElement.setAttribute("aria-hidden", "true");
   r.domElement.style.display = "block";
@@ -84,12 +100,14 @@ export function runLoop(host: HTMLElement, tick: (dt: number) => void): () => vo
   let raf = 0;
   let last = 0;
   let visible = true;
+  const minGap = lowPower() ? 1000 / 30 - 2 : 0; // ms between frames
   const io = new IntersectionObserver((es) => {
     visible = es.some((e) => e.isIntersecting);
   });
   io.observe(host);
   const loop = (ts: number) => {
     raf = requestAnimationFrame(loop);
+    if (last && ts - last < minGap) return;
     const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0;
     last = ts;
     if (visible && !document.hidden) tick(dt);
@@ -117,4 +135,17 @@ export function disposeAll(scene: THREE.Scene, renderer: THREE.WebGLRenderer): v
   renderer.dispose();
   renderer.forceContextLoss();
   renderer.domElement.remove();
+}
+
+/**
+ * Compile every shader before the first frame. Where the browser has
+ * KHR_parallel_shader_compile this happens off the main thread; elsewhere it
+ * compiles synchronously (calling compileAsync there logs a warning).
+ */
+export async function precompile(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Promise<void> {
+  if (renderer.extensions.has("KHR_parallel_shader_compile")) {
+    await renderer.compileAsync(scene, camera);
+  } else {
+    renderer.compile(scene, camera);
+  }
 }
