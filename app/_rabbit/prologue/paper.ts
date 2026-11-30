@@ -4,7 +4,9 @@
  * no images, no requests: it paints on the first frame and works offline.
  *
  * Ink lines are re-jittered ten times a second ("line boil"), so the still
- * page feels hand-animated. Colour sits slightly out of register under the
+ * page feels hand-animated. The boil cycles through three pre-drawn frames
+ * (drawn once, the later two when the browser is idle), so it costs one
+ * image copy per tick instead of re-inking the whole page. Colour sits slightly out of register under the
  * ink, like a hand-tinted print. Everything is drawn in a 960 x 600 design
  * space; the view keeps a 700 x 600 window (castle to pillar box) in frame
  * at any aspect ratio and extends sky, river and grass to fill the rest.
@@ -66,6 +68,28 @@ export class PaperScene {
   private dirty = true;
   private raf = 0;
   private tweens: Tween[] = [];
+  /** The three boil frames of the still page (everything but the letter). */
+  private frames: (HTMLCanvasElement | null)[] = [null, null, null];
+  private cur = 0;
+  private idle = 0;
+  /** The extra boil frames wait for the first click or key (or 10 s), keeping the first paint light. */
+  private woke = false;
+  /** Frames drawn before the engraved face loaded (for POST and the monogram). */
+  private stale = false;
+  private wakeTimer = 0;
+  private readonly wake = () => {
+    if (this.woke) return;
+    this.woke = true;
+    if (this.stale) {
+      this.stale = false;
+      this.frames = [null, null, null];
+      this.cur = 0;
+      this.dirty = true;
+    }
+    window.removeEventListener("pointerdown", this.wake);
+    window.removeEventListener("keydown", this.wake);
+    this.scheduleStills();
+  };
   private ro: ResizeObserver;
   private readonly fell: string;
 
@@ -80,12 +104,26 @@ export class PaperScene {
     this.ro = new ResizeObserver(() => this.fit());
     this.ro.observe(canvas.parentElement ?? canvas);
     this.fit();
-    document.fonts?.ready.then(() => (this.dirty = true));
+    const fontOk = document.fonts?.check?.(`12px ${this.fell}`) ?? true;
+    if (!fontOk)
+      document.fonts?.ready.then(() => {
+        if (!this.woke) return void (this.stale = true);
+        this.frames = [null, null, null];
+        this.cur = 0;
+        this.dirty = true;
+      });
     this.raf = requestAnimationFrame(this.frame);
+    window.addEventListener("pointerdown", this.wake);
+    window.addEventListener("keydown", this.wake);
+    this.wakeTimer = window.setTimeout(this.wake, 10000);
   }
 
   destroy(): void {
     cancelAnimationFrame(this.raf);
+    this.cancelIdle();
+    window.clearTimeout(this.wakeTimer);
+    window.removeEventListener("pointerdown", this.wake);
+    window.removeEventListener("keydown", this.wake);
     this.ro.disconnect();
   }
 
@@ -115,7 +153,9 @@ export class PaperScene {
     const host = this.canvas.parentElement ?? this.canvas;
     const cw = Math.max(1, host.clientWidth);
     const ch = Math.max(1, host.clientHeight);
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    // Up to 2x density, but no more than ~4.5 megapixels per frame buffer.
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    this.dpr = Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1, Math.sqrt(4.5e6 / (cw * ch)));
     this.canvas.width = Math.round(cw * this.dpr);
     this.canvas.height = Math.round(ch * this.dpr);
     const F = ch > cw ? FOCUS_TALL : FOCUS;
@@ -131,6 +171,9 @@ export class PaperScene {
       y1: (ch - this.oy) / this.scale,
     };
     this.paper = this.makePaper();
+    this.cancelIdle();
+    this.frames = [null, null, null];
+    this.cur = 0;
     this.dirty = true;
     const s = this.scale;
     const ox = this.ox;
@@ -181,9 +224,12 @@ export class PaperScene {
       if (p >= 1) this.tweens.splice(i, 1);
     }
     if (!this.reduced && now - this.lastBoil > 110) {
-      this.boil = (this.boil % 9) + 1;
+      const next = (this.cur + 1) % 3;
+      if (this.frames[next]) {
+        this.cur = next;
+        this.dirty = true;
+      }
       this.lastBoil = now;
-      this.dirty = true;
     }
     if (this.dirty) {
       this.dirty = false;
@@ -226,6 +272,20 @@ export class PaperScene {
     const c = this.ctx;
     this.trace(this.wob(pts, closed), closed);
     c.strokeStyle = color;
+    c.lineWidth = w;
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    c.stroke();
+  }
+  /** Many short open strokes in one path: one stroke call instead of hundreds. */
+  private inkMany(lines: Pt[][], w: number): void {
+    const c = this.ctx;
+    c.beginPath();
+    for (const pts of lines) {
+      const p = this.wob(pts, false);
+      p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    }
+    c.strokeStyle = INK;
     c.lineWidth = w;
     c.lineJoin = "round";
     c.lineCap = "round";
@@ -283,23 +343,65 @@ export class PaperScene {
   private draw(now: number): void {
     const c = this.ctx;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.paper) c.drawImage(this.paper, 0, 0);
+    let still = this.frames[this.cur];
+    if (!still) {
+      still = this.frames[this.cur] = this.renderStill(this.cur);
+      this.scheduleStills();
+    }
+    c.drawImage(still, 0, 0);
     const k = this.scale * this.dpr;
     c.setTransform(k, 0, 0, k, this.ox * this.dpr, this.oy * this.dpr);
     this.pi = 0;
-    const t = now / 1000;
+    this.boil = this.cur + 1;
+    this.letter(now);
+  }
+
+  /** One boil frame of the still page. Frame i also advances the soldiers and pennants a step. */
+  private renderStill(i: number): HTMLCanvasElement {
+    const out = document.createElement("canvas");
+    out.width = this.canvas.width;
+    out.height = this.canvas.height;
+    const main = this.ctx;
+    this.ctx = out.getContext("2d")!;
+    this.boil = i + 1;
+    this.pi = 0;
+    if (this.paper) this.ctx.drawImage(this.paper, 0, 0);
+    const k = this.scale * this.dpr;
+    this.ctx.setTransform(k, 0, 0, k, this.ox * this.dpr, this.oy * this.dpr);
     this.rays();
     this.cloud(150, 110, 0.9);
     this.cloud(560, 64, 0.7);
     this.cloud(880, 140, 0.6);
     this.hills();
-    this.castle(t);
+    this.castle(i * 0.7);
     this.river();
-    this.road(t);
+    this.road(i);
     this.ground();
     this.reeds();
     this.pillarBox();
-    this.letter(now);
+    this.ctx = main;
+    return out;
+  }
+
+  /** Draw the remaining boil frames one at a time while the browser is idle. */
+  private scheduleStills(): void {
+    if (this.reduced || this.idle || !this.woke) return;
+    const missing = this.frames.findIndex((f) => !f);
+    if (missing < 0) return;
+    const run = () => {
+      this.idle = 0;
+      if (!this.frames[missing]) this.frames[missing] = this.renderStill(missing);
+      this.scheduleStills();
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    this.idle = w.requestIdleCallback ? w.requestIdleCallback(run, { timeout: 2000 }) : window.setTimeout(run, 300);
+  }
+  private cancelIdle(): void {
+    if (!this.idle) return;
+    const w = window as Window & { cancelIdleCallback?: (id: number) => void };
+    if (w.cancelIdleCallback) w.cancelIdleCallback(this.idle);
+    else window.clearTimeout(this.idle);
+    this.idle = 0;
   }
 
   private rays(): void {
@@ -436,7 +538,7 @@ export class PaperScene {
     return [[300, 306], [292, 330], [306, 352], [302, 378], [262, 420], [200, 480], [140, 540], [96, 600], [96 - (y1 - 600) * 0.7, y1]];
   }
 
-  private road(t: number): void {
+  private road(frame: number): void {
     const pts = this.roadPts();
     const L: Pt[] = [];
     const R: Pt[] = [];
@@ -451,7 +553,8 @@ export class PaperScene {
     this.ink(L, false, 1);
     this.ink(R, false, 1);
     // a red line of card soldiers marching down from the gate
-    const phase = this.reduced ? 0 : (t * 0.012) % 0.04;
+    // three frames per soldier spacing, so cycling the frames reads as marching
+    const phase = this.reduced ? 0 : (frame * 0.04) / 3;
     for (let u = 0.04 + phase; u < 0.9; u += 0.04) {
       const [x, y] = along(pts, u);
       const s = 0.6 + u * 2.6;
@@ -478,11 +581,13 @@ export class PaperScene {
     this.tint([...top, ...bot], "#7fa6c9", 0.6);
     this.ink(top, false, 1.1);
     this.ink(bot, false, 1.1);
+    const ripples: Pt[][] = [];
     for (let i = 0; i < 40; i++) {
       const x = a + ((i * 97) % (b - a));
       const y = 376 + ((i * 37) % 22);
-      this.ink([[x, y], [x + 14, y - 1], [x + 26, y]], false, 0.7);
+      ripples.push([[x, y], [x + 14, y - 1], [x + 26, y]]);
     }
+    this.inkMany(ripples, 0.7);
     const br: Pt[] = [[262, 404], [262, 380], [342, 376], [342, 400]];
     this.solid(br, PAPER);
     this.tint(br, "#d9c39b", 0.5);
@@ -500,22 +605,37 @@ export class PaperScene {
     const span = gx1 - gx0;
     const deep = gy1 - 412;
     const tufts = Math.round((120 * (span * deep)) / (960 * 188));
+    const blades: Pt[][] = [];
     for (let i = 0; i < tufts; i++) {
       const x = gx0 + r() * span;
       const y = 412 + r() * deep;
       const h = 5 + Math.min(200, y - 400) * 0.05;
-      this.ink([[x, y], [x - 2, y - h]], false, 0.8);
-      this.ink([[x + 3, y], [x + 4, y - h * 0.8]], false, 0.8);
+      blades.push([[x, y], [x - 2, y - h]], [[x + 3, y], [x + 4, y - h * 0.8]]);
     }
+    this.inkMany(blades, 0.8);
+    // flowers: one tinted path per colour, then one ink path for every outline
     const flowers = Math.round(tufts / 4.6);
+    const yellow: Pt[][] = [];
+    const red: Pt[][] = [];
     for (let i = 0; i < flowers; i++) {
       const x = gx0 + r() * span;
       const y = 430 + r() * (deep - 20);
       const s = 2 + Math.min(200, y - 400) * 0.012;
-      const f = arcPts(x, y, s, 0, Math.PI * 2, 8);
-      this.tint(f, i % 3 === 0 ? "#e1b43c" : "#c4473b", 0.9);
-      this.ink(f, true, 0.6);
+      (i % 3 === 0 ? yellow : red).push(arcPts(x, y, s, 0, Math.PI * 2, 6));
     }
+    const c = this.ctx;
+    for (const [set, col] of [[yellow, "#e1b43c"], [red, "#c4473b"]] as const) {
+      c.save();
+      c.globalAlpha = 0.9;
+      c.globalCompositeOperation = "multiply";
+      c.translate(2.2, 1.6);
+      c.beginPath();
+      for (const f of set) f.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.fillStyle = col;
+      c.fill();
+      c.restore();
+    }
+    this.inkMany([...yellow, ...red], 0.6);
     this.hatch([[540, 560], [900, 560], [960, 600], [480, 600]], 4, -0.4, 0.6, 0.4);
   }
 

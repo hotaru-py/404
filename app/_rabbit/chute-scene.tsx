@@ -4,26 +4,32 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { SceneProps } from "./experience";
 import { HoldButton, useSteer } from "./steer";
-import { disposeAll, fitTo, precompile, gradientTexture, labelSprite, makeRenderer, runLoop, std } from "./three-kit";
+import { disposeAll, fitTo, lowPower, makeRenderer, precompile, runLoop } from "./three-kit";
+import * as P from "./chute-paper";
 import styles from "./chute.module.css";
 
 /*
- * Level 1, film-lit 3D: the post office's letter chute. Every segment of the
- * broken URL is one floor with one ledge. Steer the falling letter past the
- * Queen's playing-card gardeners (Two, Five and Seven, from the book), who
- * patrol between the ledges. Three hearts; touch a card and lose one. Pick up
- * stamps on the way. Land in the RETURN slot. Lose every heart and it's
- * "Off with its head!" and try again.
+ * Level 1, a paper theatre in 3D: Alice falling down the rabbit hole.
+ * "She looked at the sides of the well, and noticed that they were filled with
+ * cupboards and book-shelves; here and there she saw maps and pictures hung
+ * upon pegs." Every segment of the broken URL is one bookshelf. Steer her past
+ * the Queen's playing-card gardeners (Two, Five and Seven, from the book), who
+ * patrol between the shelves. Three hearts; touch a card and lose one. Take
+ * down the jars of ORANGE MARMALADE on the way (empty, every one). Land on the
+ * heap of sticks and dry leaves. Lose every heart and it's "Off with its head!"
  */
 
-const HALF = 2.3; // inner half-width of the chute
-const LH = 0.5; // letter half-width
-const LEDGE = 2.9; // ledge length from its wall
+const HALF = 2.3; // inner half-width of the well, where Alice can go
+const LH = 0.5; // Alice's half-width (the letter's, so the game plays the same)
+const BODY = 0.45; // her middle, above her feet: what the cards and jars touch
+const LEDGE = 2.9; // shelf length from its wall
 const SPACING = 5.2;
-const FALL = 2.3; // units per second on the first floor
-const SLOT = { x0: -0.85, x1: 0.85 };
+const FALL = 2.0; // units per second on the first floor: slowly, as in the book
+const SLOT = { x0: -0.85, x1: 0.85 }; // the heap
 const HEARTS = 3;
-const FALLBACK = ["/lost", "/dead", "/mail", "/nope", "/gone", "/away"];
+const WELL_R = 3.6; // the well is round; its axis sits behind the play
+const WELL_Z = -1.6;
+const FALLBACK = ["/down", "/deeper", "/darker", "/lost", "/gone", "/away"];
 const CARDS = [
   { rank: "2", suit: "♠", red: false },
   { rank: "5", suit: "♠", red: false },
@@ -31,6 +37,14 @@ const CARDS = [
   { rank: "9", suit: "♥", red: true },
   { rank: "10", suit: "♦", red: true },
 ];
+const JAR_LINES = [
+  "She took down a jar: ORANGE MARMALADE. Empty. How disappointing.",
+  "Another jar. Empty, of course.",
+  "ORANGE MARMALADE, said the label. It was not.",
+  "Empty again! She tucked it into a cupboard as she fell past.",
+  "Not a spoonful left. How very disappointing.",
+];
+const HINT = "← → or A D to steer. Dodge the cards; take down the jars.";
 
 interface Ledge {
   y: number;
@@ -46,10 +60,11 @@ interface Guard {
   speed: number;
   phase: number;
 }
-interface Stamp {
+interface Jar {
   mesh: THREE.Mesh;
   x: number;
   y: number;
+  phase: number;
   taken: boolean;
 }
 
@@ -72,86 +87,33 @@ function makeLedges(path: string): Ledge[] {
 }
 
 const overlaps = (x: number, l: { x0: number; x1: number }) => x + LH > l.x0 + 0.05 && x - LH < l.x1 - 0.05;
+const onHeap = (x: number) => x - LH >= SLOT.x0 - 0.15 && x + LH <= SLOT.x1 + 0.15;
+const cardName = (c: (typeof CARDS)[number]) =>
+  `${c.rank === "10" ? "Ten" : ["", "", "Two", "", "", "Five", "", "Seven", "", "Nine"][Number(c.rank)]} of ${c.red ? (c.suit === "♥" ? "Hearts" : "Diamonds") : "Spades"}`;
 
-function cardTexture(rank: string, suit: string, red: boolean): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = 200;
-  c.height = 288;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#fffdf6";
-  g.beginPath();
-  g.roundRect(4, 4, 192, 280, 18);
-  g.fill();
-  g.strokeStyle = "#2b2320";
-  g.lineWidth = 6;
-  g.stroke();
-  g.fillStyle = red ? "#c4252f" : "#1a1220";
-  g.font = "700 46px Georgia, serif";
-  g.fillText(rank, 18, 54);
-  g.font = "120px Georgia, serif";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(suit, 100, 160);
-  // a little face: the gardeners are cards with arms and legs, after all
-  g.fillStyle = "#1a1220";
-  g.beginPath();
-  g.arc(78, 228, 7, 0, Math.PI * 2);
-  g.arc(122, 228, 7, 0, Math.PI * 2);
-  g.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function stampTexture(): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = 120;
-  c.height = 144;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#fffdf6";
-  g.fillRect(0, 0, 120, 144);
-  // perforated edge
-  g.fillStyle = "rgba(0,0,0,0)";
-  g.globalCompositeOperation = "destination-out";
-  for (let x = 6; x < 120; x += 12) {
-    g.beginPath();
-    g.arc(x, 0, 5, 0, Math.PI * 2);
-    g.arc(x, 144, 5, 0, Math.PI * 2);
-    g.fill();
-  }
-  for (let y = 6; y < 144; y += 12) {
-    g.beginPath();
-    g.arc(0, y, 5, 0, Math.PI * 2);
-    g.arc(120, y, 5, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.globalCompositeOperation = "source-over";
-  g.fillStyle = "#ef476f";
-  g.fillRect(14, 14, 92, 116);
-  g.fillStyle = "#fffdf6";
-  g.font = "64px Georgia, serif";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText("♥", 60, 66);
-  g.font = "700 20px Georgia, serif";
-  g.fillText("1d", 60, 116);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+/** A paper cut-out material: alpha-tested so it sorts and shadows like card. */
+const paperMat = (map: THREE.Texture, side: THREE.Side = THREE.FrontSide, color = 0xffffff) =>
+  new THREE.MeshStandardMaterial({ map, color, alphaTest: 0.5, roughness: 0.92, side });
 
 export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const glRef = useRef<HTMLDivElement>(null);
+  const milesRef = useRef<HTMLElement>(null);
   const retryRef = useRef<() => void>(() => {});
   const tryAgainRef = useRef<HTMLButtonElement>(null);
+  // The stage hands over a new onDone when it starts the next transition; keep
+  // the landed well on screen under it instead of rebuilding from the top.
+  const doneRef = useRef(onDone);
+  useEffect(() => {
+    doneRef.current = onDone;
+  }, [onDone]);
   const steer = useSteer();
   const input = steer.input;
-  const [note, setNote] = useState("Steer with ← → or the arrow buttons. Dodge the Queen’s cards; grab the stamps.");
+  const [note, setNote] = useState("Down, down, down.");
   const [hearts, setHearts] = useState(HEARTS);
   const [got, setGot] = useState(0);
-  // one stamp above the first ledge, two per floor
-  const totalStamps = 1 + 2 * makeLedges(path).length;
+  // one jar above the first shelf, two per floor
+  const totalJars = 1 + 2 * makeLedges(path).length;
   const [state, setState] = useState<"play" | "won" | "over">("play");
 
   useEffect(() => {
@@ -161,109 +123,255 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
   useEffect(() => {
     const host = hostRef.current!;
     const gl = glRef.current!;
+    const low = lowPower();
     const renderer = makeRenderer(gl);
     const scene = new THREE.Scene();
-    scene.background = gradientTexture([[0, "#2b1d2a"], [0.6, "#4a2f3c"], [1, "#7a4a45"]]);
-    scene.fog = new THREE.Fog(0x3a2633, 9, 34);
+    const fogTop = new THREE.Color(0x2a1a12);
+    const fogDeep = new THREE.Color(0x0b0604);
+    const fogCol = fogTop.clone();
+    scene.background = fogCol;
+    scene.fog = new THREE.Fog(fogCol, 9, 25);
     const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 120);
     const unfit = fitTo(gl, renderer, camera);
 
-    scene.add(new THREE.HemisphereLight(0xffe2c4, 0x2a1a22, 1.5));
-    const key = new THREE.DirectionalLight(0xffd7a0, 2.2);
-    key.castShadow = true;
+    // Textures with lettering repaint once the engraved face has loaded.
+    const repaint: (() => void)[] = [];
+    const lettered = (paint: () => HTMLCanvasElement) => {
+      const t = P.texture(paint());
+      repaint.push(() => {
+        t.image = paint();
+        t.needsUpdate = true;
+      });
+      return t;
+    };
+
+    const hemi = new THREE.HemisphereLight(0xffe6c8, 0x2a1a12, 1.0);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xffd7a0, 1.5);
+    key.castShadow = !low;
     key.shadow.mapSize.set(1024, 1024);
+    key.shadow.bias = -0.0015;
     Object.assign(key.shadow.camera, { left: -4, right: 4, top: 6, bottom: -6, near: 0.5, far: 30 });
     scene.add(key, key.target);
-    const glow = new THREE.PointLight(0xffb070, 3, 7, 0);
+    const glow = new THREE.PointLight(0xffc890, 2.2, 5, 1);
     scene.add(glow);
 
     const ledges = makeLedges(path);
     const bottom = ledges[ledges.length - 1].y - SPACING;
-    const height = -bottom + 14;
-    const midY = 6 - height / 2;
-    const wood = std(0x8a5a3c, 0.7);
-    const darkWood = std(0x5e3b28, 0.8);
-    const addBox = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
-      const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      o.position.set(x, y, z);
-      o.castShadow = true;
-      o.receiveShadow = true;
-      scene.add(o);
-      return o;
+    const heapTop = bottom + 0.5;
+    const top = 8;
+    const height = top - bottom;
+    const midY = (top + bottom) / 2;
+
+    // ---- the well: a round earthen shaft, seen through a paper proscenium ----
+    const earthTex = P.texture(P.paintEarth());
+    earthTex.wrapS = earthTex.wrapT = THREE.RepeatWrapping;
+    earthTex.repeat.set(4, height / 3.5);
+    const arcStart = Math.acos(2.5 / WELL_R); // open at the front, like a stage
+    const wall = new THREE.Mesh(
+      new THREE.CylinderGeometry(WELL_R, WELL_R, height, 48, 1, true, arcStart, Math.PI * 2 - arcStart * 2),
+      new THREE.MeshStandardMaterial({ map: earthTex, roughness: 1, side: THREE.BackSide }),
+    );
+    wall.position.set(0, midY, WELL_Z);
+    wall.receiveShadow = true;
+    scene.add(wall);
+    const floorTex = earthTex.clone();
+    floorTex.repeat.set(3, 2.4);
+    // the floor runs out under the stage's footlights, so the camera never sees past it
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(13, 11), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 1, color: 0xc8b4a0 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, bottom, 0);
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const wingTex = P.texture(P.paintWing());
+    wingTex.wrapT = THREE.RepeatWrapping;
+    wingTex.repeat.set(1, height / 9);
+    const wingMat = paperMat(wingTex, THREE.DoubleSide, 0xb8a898);
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.PlaneGeometry(4, height), wingMat);
+      wing.position.set(s * 3.97, midY, 0.75);
+      wing.scale.x = s < 0 ? 1 : -1;
+      scene.add(wing);
+    }
+
+    // ---- oil lamps on pegs, a few lights handed between them ----
+    const lampMat = paperMat(P.texture(P.paintLamp()));
+    const lampGeo = new THREE.PlaneGeometry(0.42, (0.42 * P.LAMP.h) / P.LAMP.w);
+    const flameMat = new THREE.SpriteMaterial({ map: P.texture(P.paintFlame()), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true });
+    const lampH = (0.42 * P.LAMP.h) / P.LAMP.w;
+    const flameDrop = lampH / 2 + (P.LAMP.flameY / P.LAMP.h - 0.5) * lampH;
+    const lamps: { swing: THREE.Group; flame: THREE.Sprite; y: number; phase: number }[] = [];
+    let li = 0;
+    for (let y = 4; y > bottom + 1; y -= 3.6, li++) {
+      const phi = (li % 2 ? 1 : -1) * 0.84;
+      const g = new THREE.Group();
+      g.position.set(Math.sin(phi) * (WELL_R - 0.2), y, WELL_Z - Math.cos(phi) * (WELL_R - 0.2));
+      g.rotation.y = -phi;
+      const swing = new THREE.Group();
+      const lamp = new THREE.Mesh(lampGeo, lampMat);
+      lamp.position.y = -lampH / 2;
+      const flame = new THREE.Sprite(flameMat);
+      flame.position.set(0, -flameDrop, 0.03);
+      flame.scale.setScalar(0.55);
+      swing.add(lamp, flame);
+      g.add(swing);
+      scene.add(g);
+      lamps.push({ swing, flame, y, phase: li * 1.7 });
+    }
+    const lights = Array.from({ length: low ? 2 : 3 }, () => {
+      const l = new THREE.PointLight(0xffa44f, 7, 7.5, 1);
+      scene.add(l);
+      return l;
+    });
+
+    // ---- cupboards, book-shelves, maps and pictures hung upon pegs ----
+    const rand = P.rng(path.length + 7);
+    const placed: Record<P.DecorKind, THREE.Matrix4[]> = { bookcase: [], cupboard: [], picture: [], map: [], portrait: [] };
+    const weights: [P.DecorKind, number][] = [["bookcase", 2.2], ["cupboard", 2], ["picture", 1.4], ["map", 1.2], ["portrait", 1]];
+    const pick = () => {
+      let v = rand() * weights.reduce((a, [, w]) => a + w, 0);
+      for (const [k, w] of weights) if ((v -= w) <= 0) return k;
+      return "bookcase" as P.DecorKind;
     };
-    addBox(0.3, height, 3.2, wood, -HALF - 0.15, midY, 0);
-    addBox(0.3, height, 3.2, wood, HALF + 0.15, midY, 0);
-    addBox(5.2, height, 0.3, darkWood, 0, midY, -1.6);
-    const rows = Math.ceil(height / 0.7);
-    const cubbies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.06, 0.25), std(0x7a4e33, 0.8), rows * 7);
-    const m4 = new THREE.Matrix4();
-    let k = 0;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < 7; c++) {
-        m4.makeTranslation(-1.98 + c * 0.66, 6 - r * 0.7, -1.35);
-        cubbies.setMatrixAt(k++, m4);
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    let row = 0;
+    for (let y = top - 1; y > bottom + 0.6; y -= 1.75, row++) {
+      const n = 3;
+      for (let i = 0; i < n; i++) {
+        const phi = -1.25 + (i + (row % 2) * 0.5) * 0.95 + (rand() - 0.5) * 0.3;
+        if (phi > 1.35) continue;
+        const yy = y + (rand() - 0.5) * 0.5;
+        if (lamps.some((l, j) => Math.abs(l.y - lampH / 2 - yy) < 1 && Math.abs((j % 2 ? 1 : -1) * 0.84 - phi) < 0.38)) continue;
+        const kind = pick();
+        const [, , w, h] = P.DECOR_SIZE[kind];
+        const hung = kind === "picture" || kind === "map" || kind === "portrait";
+        e.set(0, -phi, hung ? (rand() - 0.5) * 0.12 : 0);
+        q.setFromEuler(e);
+        const r = WELL_R - 0.05 - i * 0.004;
+        placed[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(phi) * r, yy, WELL_Z - Math.cos(phi) * r), q, new THREE.Vector3(w, h, 1)));
       }
     }
-    scene.add(cubbies);
+    const unitPlane = new THREE.PlaneGeometry(1, 1);
+    for (const kind of P.DECOR) {
+      const list = placed[kind];
+      if (!list.length) continue;
+      const im = new THREE.InstancedMesh(unitPlane.clone(), paperMat(P.texture(P.paintDecor(kind)), THREE.FrontSide, 0xd9c9b2), list.length);
+      list.forEach((m, i) => im.setMatrixAt(i, m));
+      im.receiveShadow = true;
+      scene.add(im);
+      if (kind === "map") {
+        const t = (im.material as THREE.MeshStandardMaterial).map!;
+        repaint.push(() => {
+          t.image = P.paintDecor("map");
+          t.needsUpdate = true;
+        });
+      }
+    }
+    unitPlane.dispose();
 
-    const sealMat = std(0x9b2f3a, 0.4);
-    const seals = ledges.map((l) => {
-      addBox(LEDGE, 0.18, 2.6, wood, (l.x0 + l.x1) / 2, l.y - 0.09, 0);
-      const lab = labelSprite(l.label);
-      lab.position.set(-l.side * 0.9, l.y + 0.75, 0.6);
-      scene.add(lab);
-      const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 24), sealMat);
-      seal.position.set(l.side < 0 ? l.x0 + 0.5 : l.x1 - 0.5, l.y + 0.03, 0.6);
-      seal.visible = false;
-      scene.add(seal);
-      return seal;
+    // ---- one bookshelf per URL segment, labelled with its segment ----
+    const woodTex = P.texture(P.paintWood());
+    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
+    const bookMats = [0, 1].map((i) => paperMat(P.texture(P.paintBookRow(13 + i * 17)), THREE.DoubleSide));
+    const bookGeo = new THREE.PlaneGeometry(1.75, (1.75 * 168) / 512);
+    for (const [i, l] of ledges.entries()) {
+      const x0 = l.side < 0 ? l.x0 - 0.9 : l.x0;
+      const x1 = l.side < 0 ? l.x1 : l.x1 + 0.9;
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.16, 1.3), woodMat);
+      plank.position.set((x0 + x1) / 2, l.y - 0.08, 0.05);
+      plank.castShadow = plank.receiveShadow = true;
+      scene.add(plank);
+      const books = new THREE.Mesh(bookGeo, bookMats[i % 2]);
+      books.position.set(l.side < 0 ? l.x0 + 0.95 : l.x1 - 0.95, l.y + (1.75 * 168) / 512 / 2 - 0.02, -0.4);
+      books.scale.x = l.side;
+      books.castShadow = true;
+      scene.add(books);
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: lettered(() => P.paintTag(l.label)), alphaTest: 0.5, fog: false }));
+      tag.scale.set(1.6, 0.533, 1);
+      tag.position.set(-l.side * 0.9, l.y + 0.75, 0.6);
+      scene.add(tag);
+    }
+
+    // ---- the heap of sticks and dry leaves ----
+    const heap = new THREE.Mesh(new THREE.PlaneGeometry(2.9, (2.9 * 220) / 512), paperMat(P.texture(P.paintHeap()), THREE.DoubleSide));
+    heap.position.set(0, bottom - 0.12 + (2.9 * 220) / 512 / 2, 0.3);
+    heap.castShadow = heap.receiveShadow = true;
+    scene.add(heap);
+    const leafMat = paperMat(P.texture(P.paintLeaf()), THREE.DoubleSide);
+    const leafGeo = new THREE.PlaneGeometry(0.17, 0.17);
+    const leaves = Array.from({ length: reduced ? 0 : 14 }, () => {
+      const m = new THREE.Mesh(leafGeo, leafMat);
+      m.position.set(0, bottom + 0.3, 0.6);
+      scene.add(m);
+      return { m, v: new THREE.Vector3(), spin: 0 };
     });
-    addBox(HALF + SLOT.x0, 0.4, 2.6, wood, (-HALF + SLOT.x0) / 2, bottom - 0.2, 0);
-    addBox(HALF - SLOT.x1, 0.4, 2.6, wood, (HALF + SLOT.x1) / 2, bottom - 0.2, 0);
-    addBox(SLOT.x1 - SLOT.x0, 0.2, 2.6, std(0x120a0c, 0.9), 0, bottom - 0.6, 0);
-    const ret = labelSprite("RETURN", "#1a1014", "rgba(255,241,203,0.95)");
-    ret.position.set(0, bottom + 0.9, 0.9);
-    scene.add(ret);
 
     // ---- the Queen's cards: one per floor, two from the second floor down ----
-    const cardGeo = new THREE.PlaneGeometry(0.5, 0.72);
+    const cardScale = 0.5 / P.CARD_BODY.w; // the card body keeps the old 0.5 × 0.72
+    const cardGeo = new THREE.PlaneGeometry(P.CARD_W * cardScale, P.CARD_H * cardScale);
+    const cardLift = (P.CARD_H / 2 - (P.CARD_BODY.y + P.CARD_BODY.h / 2)) * cardScale;
+    cardGeo.translate(0, cardLift, 0);
     const guards: Guard[] = [];
     let ci = 0;
     for (let i = 0; i < ledges.length; i++) {
       const gapTop = ledges[i].y;
       const ys = i === 0 ? [gapTop - SPACING * 0.55] : [gapTop - SPACING * 0.35, gapTop - SPACING * 0.75];
       for (const y of ys) {
-        const c = CARDS[ci++ % CARDS.length];
-        const mesh = new THREE.Mesh(cardGeo, new THREE.MeshStandardMaterial({ map: cardTexture(c.rank, c.suit, c.red), roughness: 0.6, side: THREE.DoubleSide }));
+        const c = CARDS[ci % CARDS.length];
+        const seed = ci++;
+        const mesh = new THREE.Mesh(cardGeo, paperMat(lettered(() => P.paintCard(c.rank, c.suit, c.red, seed + 3)), THREE.DoubleSide));
         mesh.castShadow = true;
-        mesh.position.set(0, y, 0.35);
+        mesh.position.set(0, y, 0.42);
         scene.add(mesh);
-        guards.push({ mesh, name: `${c.rank === "10" ? "Ten" : ["", "", "Two", "", "", "Five", "", "Seven", "", "Nine"][Number(c.rank)]} of ${c.red ? (c.suit === "♥" ? "Hearts" : "Diamonds") : "Spades"}`, y, speed: 1.1 + i * 0.25 + Math.random() * 0.3, phase: Math.random() * Math.PI * 2 });
+        guards.push({ mesh, name: cardName(c), y, speed: 1.1 + i * 0.25 + Math.random() * 0.3, phase: Math.random() * Math.PI * 2 });
       }
     }
 
-    // ---- stamps to collect ----
-    const stampGeo = new THREE.PlaneGeometry(0.3, 0.36);
-    const stampMat = new THREE.MeshStandardMaterial({ map: stampTexture(), roughness: 0.5, transparent: true, side: THREE.DoubleSide, emissive: 0x331018 });
-    const stampList: Stamp[] = [];
-    const stampYs = [0.2, ...ledges.flatMap((l, i) => [l.y - SPACING * (i === 0 ? 0.25 : 0.55), l.y - SPACING * 0.92])];
-    for (const y of stampYs) {
+    // ---- jars of ORANGE MARMALADE ----
+    const jarGeo = new THREE.PlaneGeometry(0.42, 0.525);
+    const jarMat = paperMat(lettered(P.paintJar), THREE.DoubleSide);
+    const jarList: Jar[] = [];
+    const jarYs = [0.2, ...ledges.flatMap((l, i) => [l.y - SPACING * (i === 0 ? 0.25 : 0.55), l.y - SPACING * 0.92])];
+    for (const y of jarYs) {
       const x = (Math.random() * 2 - 1) * (HALF - 0.6);
-      const mesh = new THREE.Mesh(stampGeo, stampMat);
-      mesh.position.set(x, y, 0.4);
+      const mesh = new THREE.Mesh(jarGeo, jarMat);
+      mesh.position.set(x, y + BODY, 0.48);
+      mesh.castShadow = true;
       scene.add(mesh);
-      stampList.push({ mesh, x, y, taken: false });
+      jarList.push({ mesh, x, y, phase: Math.random() * 6, taken: false });
     }
 
-    const env = new THREE.Group();
-    const paperMat = std(0xfbf3e1, 0.7);
-    const paper = new THREE.Mesh(new THREE.BoxGeometry(LH * 2, 0.05, 0.7), paperMat);
-    paper.castShadow = true;
-    env.add(paper);
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 20), sealMat);
-    s.position.set(0, 0.04, 0.1);
-    env.add(s);
-    scene.add(env);
+    // ---- Alice: a double-sided paper cut-out, skirt billowing ----
+    const aliceW = 0.95;
+    const aliceH = (aliceW * P.ALICE_H) / P.ALICE_W;
+    const feet = aliceH / 2 - (P.ALICE_FEET / P.ALICE_H) * aliceH; // feet below the plane's middle
+    const fronts = [0, 0.65, 1].map((f) => P.texture(P.paintAlice(f, false)));
+    const backs = [0, 0.65, 1].map((f) => P.texture(P.paintAlice(f, true)));
+    const aliceGeo = new THREE.PlaneGeometry(aliceW, aliceH);
+    const frontMat = paperMat(fronts[0]);
+    const backMat = paperMat(backs[0]);
+    const alice = new THREE.Group(); // at her feet: squash from here
+    const turn = new THREE.Group(); // at her middle: sway and spin from here
+    turn.position.y = BODY + 0.1;
+    const front = new THREE.Mesh(aliceGeo, frontMat);
+    const back = new THREE.Mesh(aliceGeo, backMat);
+    back.rotation.y = Math.PI;
+    for (const m of [front, back]) {
+      m.position.y = -feet - turn.position.y; // soles on the group's origin
+      m.castShadow = true;
+      turn.add(m);
+    }
+    back.position.z = -0.002;
+    alice.add(turn);
+    scene.add(alice);
+    const setFrame = (k: number) => {
+      if (frontMat.map !== fronts[k]) {
+        frontMat.map = fronts[k];
+        backMat.map = backs[k];
+      }
+    };
 
     // ---- game state ----
     let x = 0;
@@ -277,12 +385,17 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
     let safeUntil = 0;
     let shake = 0;
     let got = 0;
-    const stamped = new Set<number>();
     let doneTimer = 0;
-    const stamp = (i: number) => {
-      if (stamped.has(i)) return;
-      stamped.add(i);
-      seals[i].visible = true;
+    let squashAt = -10;
+    let landAt = -10;
+    let saidAt = -10;
+    let jarLine = 0;
+    let milestones = 0;
+    let shownMiles = -1;
+    const fallTotal = 2 - heapTop;
+    const say = (line: string) => {
+      saidAt = t;
+      setNote(line);
     };
     const reset = () => {
       x = 0;
@@ -294,33 +407,39 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
       lives = HEARTS;
       safeUntil = t + 1;
       got = 0;
-      stamped.clear();
-      seals.forEach((sl) => (sl.visible = false));
-      stampList.forEach((st) => {
-        st.taken = false;
-        st.mesh.visible = true;
+      milestones = 0;
+      landAt = -10;
+      jarList.forEach((j) => {
+        j.taken = false;
+        j.mesh.visible = true;
       });
+      leaves.forEach((l) => (l.m.visible = false));
       setHearts(HEARTS);
       setGot(0);
       setState("play");
-      setNote("Again! Dodge the cards, grab the stamps.");
+      say("Down, down, down, once more. Dodge the cards; take down the jars.");
     };
     retryRef.current = reset;
 
+    const v = new THREE.Vector3();
     const tick = (dt: number) => {
       t += dt;
-      // the cards patrol whatever the letter is doing
+      // the cards patrol whatever Alice is doing
       for (const gd of guards) {
         const span = HALF - 0.35;
         gd.mesh.position.x = Math.sin(t * gd.speed + gd.phase) * span;
         gd.mesh.rotation.y = reduced ? 0 : Math.sin(t * gd.speed * 2 + gd.phase) * 0.35;
         gd.mesh.position.y = gd.y + (reduced ? 0 : Math.abs(Math.sin(t * gd.speed * 3 + gd.phase)) * 0.08);
       }
-      for (const st of stampList) if (!st.taken) st.mesh.rotation.y = reduced ? 0 : t * 2.2;
+      for (const j of jarList)
+        if (!j.taken && !reduced) {
+          j.mesh.rotation.y = Math.sin(t * 1.4 + j.phase) * 0.55;
+          j.mesh.position.y = j.y + BODY + Math.sin(t * 2 + j.phase) * 0.05;
+        }
 
       if (mode === "play") {
-        const floor = Math.max(0, Math.min(ledges.length, Math.floor((2 - y) / SPACING)));
-        const fall = FALL * (1 + floor * 0.1) * (reduced ? 1.2 : 1);
+        const floorN = Math.max(0, Math.min(ledges.length, Math.floor((2 - y) / SPACING)));
+        const fall = FALL * (1 + floorN * 0.1) * (reduced ? 1.2 : 1);
         const dir = input.read();
         vx += (dir * 5.6 - vx) * Math.min(1, dt * 9);
         x = Math.max(-HALF + LH, Math.min(HALF - LH, x + vx * dt));
@@ -328,7 +447,7 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
         if (typeof resting === "number") {
           if (!overlaps(x, ledges[resting])) resting = null;
         } else if (resting === "floor") {
-          if (x - LH >= SLOT.x0 - 0.15 && x + LH <= SLOT.x1 + 0.15) resting = null;
+          if (onHeap(x)) resting = null;
         }
         if (resting === null) {
           const ny = y - fall * dt;
@@ -336,32 +455,47 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
             const l = ledges[i];
             if (y >= l.y && ny < l.y && overlaps(x, l)) {
               resting = i;
-              stamp(i);
-              setNote(`Landed on the ${l.label} ledge. Steer off the edge to keep falling.`);
+              squashAt = t;
+              say(`She landed on the ${l.label} shelf. Steer off the edge to keep falling.`);
               break;
             }
-            if (ny < l.y - 0.4) stamp(i);
           }
           y = resting === null ? ny : ledges[resting].y;
-          if (resting === null && y <= bottom) {
-            if (x - LH >= SLOT.x0 - 0.15 && x + LH <= SLOT.x1 + 0.15) {
-              mode = "won";
-              y = bottom - 0.4;
-              setState("won");
-              setNote(`Returned to sender, with ${got} of ${stampList.length} stamps! Off to the sorting room.`);
-              doneTimer = window.setTimeout(onDone, reduced ? 1200 : 2600);
-            } else {
-              y = bottom;
-              resting = "floor";
-              setNote("So close. Slide it into the RETURN slot.");
-            }
+          if (resting === null && y <= heapTop && onHeap(x)) {
+            mode = "won";
+            y = heapTop;
+            landAt = squashAt = t;
+            setState("won");
+            say(`Thump! thump! Down she came upon a heap of sticks and dry leaves, and the fall was over. ${got} of ${jarList.length} jars, every one empty.`);
+            leaves.forEach((l, i) => {
+              l.m.visible = true;
+              l.m.position.set(x + (Math.random() - 0.5) * 0.8, heapTop + 0.1, 0.6 + Math.random() * 0.3);
+              const a = (i / leaves.length) * Math.PI - Math.PI;
+              l.v.set(Math.cos(a) * -1.6 * (0.5 + Math.random()), 2 + Math.random() * 2, (Math.random() - 0.3) * 0.8);
+              l.spin = (Math.random() - 0.5) * 12;
+            });
+            doneTimer = window.setTimeout(() => doneRef.current(), reduced ? 1400 : 3000);
+          } else if (resting === null && y <= bottom) {
+            y = bottom;
+            resting = "floor";
+            say("So close. Steer onto the heap of sticks and dry leaves.");
           }
         }
 
+        // the book's asides, on the way down
+        const progress = (2 - y) / fallTotal;
+        if (mode === "play" && milestones === 0 && progress > 0.48) {
+          milestones = 1;
+          say("Down, down, down. Would the fall never come to an end!");
+        } else if (mode === "play" && milestones === 1 && progress > 0.8) {
+          milestones = 2;
+          say("“I wonder if I shall fall right through the earth!”");
+        }
+
         // cards: lose a heart, a moment of safety, a shove away from the card
-        if (t > safeUntil) {
+        if (t > safeUntil && mode === "play") {
           for (const gd of guards) {
-            if (Math.abs(gd.mesh.position.x - x) < LH + 0.22 && Math.abs(gd.mesh.position.y - y) < 0.42) {
+            if (Math.abs(gd.mesh.position.x - x) < LH + 0.22 && Math.abs(gd.mesh.position.y - (y + BODY)) < 0.42) {
               lives -= 1;
               safeUntil = t + 1.3;
               shake = reduced ? 0 : 0.35;
@@ -370,31 +504,66 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
               if (lives <= 0) {
                 mode = "over";
                 setState("over");
-                setNote(`The ${gd.name} caught your letter.`);
-              } else setNote(`Ouch! The ${gd.name}. ${lives} ${lives === 1 ? "heart" : "hearts"} left.`);
+                say(`The ${gd.name} caught Alice.`);
+              } else say(`Ouch! The ${gd.name}. ${lives} ${lives === 1 ? "heart" : "hearts"} left.`);
               break;
             }
           }
         }
-        // stamps
-        for (const st of stampList) {
-          if (!st.taken && Math.abs(st.x - x) < LH + 0.1 && Math.abs(st.y - y) < 0.35) {
-            st.taken = true;
-            st.mesh.visible = false;
+        // jars, and a word from the narrator now and then
+        for (const j of jarList) {
+          if (!j.taken && Math.abs(j.x - x) < LH + 0.1 && Math.abs(j.y - y) < 0.5) {
+            j.taken = true;
+            j.mesh.visible = false;
             got += 1;
             setGot(got);
+            if (mode === "play" && t - saidAt > 1.6) say(JAR_LINES[jarLine++ % JAR_LINES.length]);
           }
         }
       }
 
-      env.position.set(x, y + 0.05, 0.3);
-      const falling = resting === null && mode === "play" && !reduced;
-      env.rotation.z = falling ? Math.sin(t * 3.1) * 0.3 + vx * 0.05 : vx * 0.04;
-      env.rotation.x = falling ? 0.3 + Math.sin(t * 2.3) * 0.22 : 0.1;
-      // flash while safe after a hit
-      env.visible = mode !== "play" || t > safeUntil || Math.floor(t * 12) % 2 === 0;
+      // "I wonder how many miles I've fallen by this time?"
+      const miles = Math.round((Math.max(0, Math.min(1, (2 - y) / fallTotal)) * 4000) / 10) * 10;
+      if (miles !== shownMiles && milesRef.current) {
+        shownMiles = miles;
+        milesRef.current.textContent = `${miles.toLocaleString("en-GB")} miles`;
+      }
 
-      const target = reduced ? Math.round(y / SPACING) * SPACING : y;
+      // ---- Alice ----
+      const falling = resting === null && mode === "play";
+      const motion = !reduced;
+      setFrame(falling ? (motion ? 1 + (Math.floor(t * 5.5) % 2) : 2) : 0);
+      let hop = 0;
+      const since = t - landAt;
+      if (mode === "won" && motion && since < 0.75) {
+        hop = since < 0.42 ? Math.sin((since / 0.42) * Math.PI) * 0.26 : Math.sin(((since - 0.42) / 0.33) * Math.PI) * 0.09;
+        if (since >= 0.42 && since - dt < 0.42) squashAt = t; // thump!
+      }
+      alice.position.set(x, y + hop, 0.55);
+      const sq = motion ? Math.exp(-(t - squashAt) * 9) * Math.cos((t - squashAt) * 16) * 0.2 : 0;
+      alice.scale.set(1 + sq * 0.6, 1 - sq, 1);
+      let spin = 0;
+      if (falling && motion) {
+        const s = (t + 3) % 7.5;
+        if (s < 1.3) spin = (1 - Math.cos((s / 1.3) * Math.PI)) * Math.PI;
+      }
+      turn.rotation.y = (falling && motion ? Math.sin(t * 0.9) * 0.3 : 0) + spin;
+      turn.rotation.z = falling && motion ? Math.sin(t * 1.7) * 0.12 - vx * 0.05 : -vx * 0.03;
+      // flash while safe after a hit
+      alice.visible = mode !== "play" || t > safeUntil || Math.floor(t * 12) % 2 === 0;
+
+      for (const l of leaves) {
+        if (!l.m.visible) continue;
+        l.v.y -= 6 * dt;
+        l.v.multiplyScalar(1 - dt * 1.2);
+        l.m.position.addScaledVector(l.v, dt);
+        l.m.rotation.z += l.spin * dt;
+        l.m.rotation.x += l.spin * 0.5 * dt;
+        if (l.m.position.y < bottom + 0.05) l.m.position.y = bottom + 0.05;
+      }
+
+      // ---- camera, light and the dark below ----
+      const target = Math.max(reduced ? Math.round(y / SPACING) * SPACING : y, bottom + 1.3);
       camY += (target - camY) * Math.min(1, dt * (reduced ? 30 : 3));
       shake = Math.max(0, shake - dt);
       const sx = shake ? (Math.random() - 0.5) * shake * 0.6 : 0;
@@ -402,50 +571,95 @@ export default function ChuteScene({ path, reduced, onDone }: SceneProps) {
       camera.lookAt(0, camY - 0.7, 0);
       key.position.set(2, camY + 8, 6);
       key.target.position.set(0, camY - 1, 0);
-      glow.position.set(x, y + 0.6, 1);
+      glow.position.set(x, y + 1.1, 1.6);
+      const depth = Math.max(0, Math.min(1, (2 - camY) / fallTotal));
+      fogCol.copy(fogTop).lerp(fogDeep, depth);
+      hemi.intensity = 1.0 - depth * 0.45;
+      key.intensity = 1.5 - depth * 0.6;
+
+      // the lamps sway in the draught as she passes; the nearest ones are lit
+      for (const l of lamps) {
+        const near = Math.exp(-Math.abs(l.y - y) * 0.6);
+        l.swing.rotation.z = reduced ? 0 : Math.sin(t * 1.3 + l.phase) * (0.04 + near * 0.16);
+        if (!reduced) l.flame.scale.setScalar(0.5 + Math.sin(t * 13 + l.phase * 3) * 0.03 + Math.sin(t * 7.3 + l.phase) * 0.03);
+      }
+      for (let j = 0; j < lights.length; j++) {
+        let best = -1;
+        for (let i = j; i < lamps.length; i += lights.length) if (best < 0 || Math.abs(lamps[i].y - camY) < Math.abs(lamps[best].y - camY)) best = i;
+        if (best < 0) continue;
+        lamps[best].flame.getWorldPosition(v);
+        v.x *= 0.85;
+        v.z += 0.5;
+        lights[j].position.copy(v);
+        lights[j].intensity = 7 * (reduced ? 1 : 0.92 + Math.sin(t * 11 + best) * 0.05 + Math.sin(t * 5.1 + best * 2) * 0.03);
+      }
       renderer.render(scene, camera);
     };
+
     // Compile every shader before the first frame, in parallel where the browser
     // supports it, so the main thread isn't blocked by shader compilation.
     let stop = () => {};
     let cancelled = false;
+    for (const tx of [...fronts, ...backs]) renderer.initTexture(tx);
     precompile(renderer, scene, camera)
       .catch(() => {})
       .then(() => {
+        leaves.forEach((l) => (l.m.visible = false));
         if (!cancelled) stop = runLoop(host, tick);
       });
+    const fam = P.fell();
+    document.fonts
+      ?.load(`italic 40px ${fam}`)
+      .then(() => document.fonts.load(`40px ${fam}`))
+      .then(() => {
+        if (!cancelled) repaint.forEach((f) => f());
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
       stop();
       unfit();
       clearTimeout(doneTimer);
+      for (const tx of [...fronts, ...backs, floorTex]) tx.dispose();
       disposeAll(scene, renderer);
     };
-  }, [path, reduced, onDone, input]);
+  }, [path, reduced, input]);
 
   return (
     <div ref={hostRef} className={styles.scene}>
       <div ref={glRef} className={styles.gl} />
-      <p className={styles.note} aria-live="polite">
-        {note}
-      </p>
-      <div className={styles.hud} aria-label={`${hearts} hearts left, ${got} of ${totalStamps} stamps`} role="status">
-        <span className={styles.hearts} aria-hidden="true">
-          {Array.from({ length: HEARTS }, (_, i) => (
-            <svg key={i} viewBox="0 0 24 22" data-lost={i >= hearts ? "" : undefined}>
-              <path d="M12 21 2.6 11.6A5.6 5.6 0 0 1 12 4.2a5.6 5.6 0 0 1 9.4 7.4Z" />
-            </svg>
-          ))}
-        </span>
-        <span className={styles.count} aria-hidden="true">
-          Stamps {got}/{totalStamps}
-        </span>
-      </div>
-      {state === "won" && (
-        <p className={styles.stamp} aria-hidden="true">
-          Return to sender
+      <div className={styles.vignette} aria-hidden="true" />
+      <div className={styles.slip}>
+        <p className={styles.note} aria-live="polite">
+          {note}
         </p>
+      </div>
+      <div className={styles.ledger}>
+        <div className={styles.hud} aria-label={`${hearts} hearts left, ${got} of ${totalJars} marmalade jars`} role="status">
+          <span className={styles.hearts} aria-hidden="true">
+            {Array.from({ length: HEARTS }, (_, i) => (
+              <svg key={i} viewBox="0 0 24 22" data-lost={i >= hearts ? "" : undefined}>
+                <path d="M12 21 2.6 11.6A5.6 5.6 0 0 1 12 4.2a5.6 5.6 0 0 1 9.4 7.4Z" />
+              </svg>
+            ))}
+          </span>
+          <span className={styles.count} aria-hidden="true">
+            <span className={styles.longLabel}>Marmalade j</span>
+            <span className={styles.shortLabel}>J</span>ars {got}/{totalJars}
+          </span>
+        </div>
+        <p className={styles.miles}>
+          <span className={styles.wonder}>&ldquo;I wonder how many miles I&rsquo;ve fallen by this time?&rdquo;</span>
+          <strong ref={milesRef}>0 miles</strong>
+          <span className={styles.latlong}>Latitude: rather. Longitude: quite.</span>
+        </p>
+      </div>
+      {state === "play" && <p className={styles.hint}>{HINT}</p>}
+      {state === "won" && (
+        <div className={styles.thumpSlip} aria-hidden="true">
+          <p className={styles.thump}>Thump! thump!</p>
+        </div>
       )}
       {state === "over" && (
         <div className={styles.over} role="alertdialog" aria-labelledby="off-with" aria-describedby="off-with-why">

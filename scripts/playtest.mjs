@@ -82,7 +82,9 @@ const shot = async (name) => {
   console.log(`shot ${name}`);
 };
 const key = async (k, code, vk, holdMs = 60) => {
-  await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk });
+  // Enter and Space carry their text, so a focused button activates as it would for a person.
+  const text = k === "Enter" ? String.fromCharCode(13) : k === " " ? " " : undefined;
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, text });
   await sleep(holdMs);
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
 };
@@ -95,17 +97,43 @@ const evaluate = async (expr) => (await send("Runtime.evaluate", { expression: e
 const scenario = process.argv[4] ?? "all";
 
 if (scenario === "all" || scenario === "intro") {
+  // The storybook opening, keyboard only: Enter turns the narrator's lines,
+  // picks up the letter, breaks the seal, and goes down the rabbit hole.
   await viewport(1440, 900);
   await go("/deep/missing/route");
-  await sleep(8500); // both lines typed, flag up, letter out on the open door
-  await shot("intro-1-letter-out");
-  await key(...ENTER);
-  await sleep(3200);
-  await shot("intro-2-letter-open");
-  await sleep(4200);
-  await shot("intro-3-curtain-level1");
-  await sleep(1800);
-  await shot("intro-4-chute");
+  await shot("intro-1-page");
+  for (let i = 0; i < 3; i++) {
+    await key(...ENTER);
+    await sleep(i === 1 ? 3000 : 1500);
+  }
+  await shot("intro-2-letter-down");
+  await key(...ENTER); // pick up the letter
+  await sleep(1500);
+  await shot("intro-3-envelope");
+  await key(...ENTER); // break the seal
+  await sleep(4500);
+  await shot("intro-4-letter");
+  console.log("focused on the letter:", await evaluate(`document.activeElement?.textContent`));
+  await key(...ENTER); // down the rabbit hole
+  await sleep(4000);
+  await shot("intro-5-level1");
+}
+
+if (scenario === "all" || scenario === "between") {
+  // Drink Me (rabbit hole → GameToy) and Eat Me (GameToy → tower), each played with Enter.
+  await viewport(1440, 900);
+  for (const [scene, name] of [["chute", "drink"], ["room", "eat"]]) {
+    await go(`/deep/missing/route?scene=${scene}`);
+    await sleep(3000);
+    await evaluate(`[...document.querySelectorAll("button")].find((b) => /^Skip/.test(b.textContent))?.click()`);
+    await sleep(3000);
+    await shot(`between-${name}-1`);
+    await key(...ENTER);
+    await sleep(2500);
+    await shot(`between-${name}-2`);
+    await sleep(4000);
+    console.log(`after ${name}:`, await evaluate(`document.querySelector("[data-scene]")?.dataset.scene`));
+  }
 }
 
 if (scenario === "all" || scenario === "tower") {
@@ -121,26 +149,6 @@ if (scenario === "all" || scenario === "tower") {
   }
   await shot("tower-2-stack");
   console.log("tower meter:", await evaluate(`document.querySelector('[class*="meter"] em')?.textContent`));
-}
-
-if (scenario === "intro2") {
-  // talk, envelope out, camera pans to the top view; open it; the letter flies out and slides in
-  await viewport(1440, 900);
-  await go("/deep/missing/route");
-  for (let i = 0; i < 40; i++) {
-    await sleep(1000);
-    if (await evaluate(`[...document.querySelectorAll("button")].some((b) => /Open the envelope/.test(b.textContent))`)) break;
-  }
-  await shot("intro2-1-top-view");
-  await key(...ENTER);
-  await sleep(1500);
-  await shot("intro2-2-opening");
-  for (let i = 0; i < 20; i++) {
-    await sleep(1000);
-    if (await evaluate(`!!document.querySelector('[aria-labelledby="queen-letter"]')`)) break;
-  }
-  await sleep(1200);
-  await shot("intro2-3-paper");
 }
 
 if (scenario === "chute2") {

@@ -135,12 +135,28 @@ export default function PrologueScene({ path, reduced, onDone }: SceneProps) {
         .catch(() => alive && setNet((n) => (n === "ready" ? n : "offline")));
     };
     const offline = () => setNet((n) => (n === "ready" ? n : "offline"));
-    attempt();
+    // Start on the visitor's first click or key (the narration still has a few
+    // lines to go), or after a quiet spell, so the first paint stays smooth.
+    let started = false;
+    const kick = () => {
+      if (started) return;
+      started = true;
+      window.removeEventListener("pointerdown", kick);
+      window.removeEventListener("keydown", kick);
+      attempt();
+    };
+    if (!navigator.onLine) kick(); // already offline: say so straight away
+    window.addEventListener("pointerdown", kick, { once: true });
+    window.addEventListener("keydown", kick, { once: true });
+    const quiet = window.setTimeout(kick, 10000);
     window.addEventListener("online", attempt);
     window.addEventListener("offline", offline);
     return () => {
       alive = false;
       window.clearTimeout(slowTimer);
+      window.clearTimeout(quiet);
+      window.removeEventListener("pointerdown", kick);
+      window.removeEventListener("keydown", kick);
       window.removeEventListener("online", attempt);
       window.removeEventListener("offline", offline);
     };

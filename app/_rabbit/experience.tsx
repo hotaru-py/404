@@ -30,6 +30,9 @@ const Chute = dynamic(() => import("./chute-scene"), { ssr: false, loading: Load
 const Room = dynamic(() => import("./room-scene"), { ssr: false, loading: Loading });
 const Tower = dynamic(() => import("./tower-scene"), { ssr: false, loading: Loading });
 const Finale = dynamic(() => import("./finale-scene"), { ssr: false, loading: Loading });
+// Transitions that replace the black title card between two chapters.
+const DrinkMe = dynamic(() => import("./drink-me"), { ssr: false });
+const EatMe = dynamic(() => import("./eat-me"), { ssr: false });
 
 type Scene = "intro" | "chute" | "room" | "tower" | "finale";
 const ORDER: Scene[] = ["intro", "chute", "room", "tower", "finale"];
@@ -82,6 +85,11 @@ export function Experience() {
   const [chosen, setScene] = useState<Scene | null>(null);
   const scene = chosen ?? requested;
   const [curtain, setCurtain] = useState<null | Scene>(null);
+  /**
+   * A between-chapters moment playing over the stage, in place of the title card:
+   * Drink Me (rabbit hole → GameToy) and Eat Me (GameToy → Tower of Tea).
+   */
+  const [between, setBetween] = useState<null | "drink" | "eat">(null);
   const [announce, setAnnounce] = useState("");
   const timers = useRef<number[]>([]);
   const busy = useRef(false);
@@ -108,13 +116,33 @@ export function Experience() {
     [reduced],
   );
 
+  /** Swap the scene with no curtain: the transition overlay is covering the stage. */
+  const swapUnder = useCallback((next: Scene) => {
+    setScene(next);
+    setAnnounce(`${TITLES[next].kicker}: ${TITLES[next].title}`);
+  }, []);
+
   const advance = useCallback(() => {
+    if (between) {
+      // Skip during a transition: straight into the next chapter.
+      swapUnder(between === "drink" ? "room" : "tower");
+      setBetween(null);
+      return;
+    }
+    if (scene === "chute") {
+      setBetween("drink");
+      return;
+    }
+    if (scene === "room") {
+      setBetween("eat");
+      return;
+    }
     const i = ORDER.indexOf(scene);
     if (i < ORDER.length - 1) goTo(ORDER[i + 1]);
-  }, [scene, goTo]);
+  }, [scene, goTo, between, swapUnder]);
 
   const props: SceneProps = { path, depth, reduced, onDone: advance };
-  const skip = SKIP_LABEL[scene];
+  const skip = between ? "Skip" : SKIP_LABEL[scene];
 
   return (
     <div className={styles.stage} data-scene={scene}>
@@ -123,6 +151,11 @@ export function Experience() {
       {scene === "room" && <Room {...props} />}
       {scene === "tower" && <Tower {...props} />}
       {scene === "finale" && <Finale {...props} onDone={() => goTo("chute")} />}
+
+      {between === "drink" && (
+        <DrinkMe reduced={reduced} onSwap={() => swapUnder("room")} onDone={() => setBetween(null)} />
+      )}
+      {between === "eat" && <EatMe reduced={reduced} onSwap={() => swapUnder("tower")} onDone={() => setBetween(null)} />}
 
       <div className={styles.curtain} data-on={curtain ? "" : undefined} aria-hidden="true">
         {curtain && (

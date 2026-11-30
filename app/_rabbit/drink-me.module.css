@@ -1,0 +1,161 @@
+/* The bottom of the rabbit hole: a heap of leaves, a glass table, DRINK ME. */
+
+.root {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 18%, rgb(241 180 93 / 0.28), transparent 46%),
+    radial-gradient(ellipse at 50% 110%, #3a2416 10%, transparent 60%),
+    #1b120c;
+  color: #2a211c;
+  animation: rise 700ms ease both;
+  transition: opacity 600ms ease;
+}
+.root[data-phase="out"] {
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+  }
+}
+
+.set {
+  position: absolute;
+  left: 50%;
+  bottom: max(9vh, 64px);
+  translate: -50% 0;
+  width: min(92vw, 760px);
+  aspect-ratio: 16 / 10;
+  max-height: 70vh;
+}
+.heap {
+  position: absolute;
+  left: 2%;
+  bottom: -6%;
+  width: 62%;
+  height: 34%;
+  overflow: visible;
+}
+.aliceSpot {
+  position: absolute;
+  left: 31%;
+  bottom: 14%;
+  width: 0;
+  height: 74%;
+}
+.alice {
+  position: absolute;
+  left: 0;
+  bottom: calc(-1 * var(--feet));
+  height: calc(100% + var(--feet));
+  width: auto;
+  aspect-ratio: 256 / 360;
+  transform: translateX(-50%);
+  transform-origin: 50% calc(100% - var(--feet));
+  filter: drop-shadow(0 10px 10px rgb(0 0 0 / 0.45));
+}
+.alice[data-pixel] {
+  image-rendering: pixelated;
+}
+.lcd {
+  position: absolute;
+  left: 0;
+  bottom: -8%;
+  width: min(30vw, 170px);
+  aspect-ratio: 160 / 144;
+  translate: 0 50%;
+  transform: translateX(-50%) scale(0);
+  transform-origin: 50% 50%;
+  background:
+    repeating-linear-gradient(0deg, rgb(43 45 66 / 0.08) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgb(43 45 66 / 0.08) 0 1px, transparent 1px 4px),
+    #9ad1f5;
+  border: 5px solid #2b2d42;
+  border-radius: 6px;
+  box-shadow: 0 0 40px rgb(154 209 245 / 0.6);
+}
+
+.table {
+  position: absolute;
+  right: 6%;
+  bottom: 0;
+  width: 30%;
+  height: auto;
+  overflow: visible;
+}
+.bottle {
+  position: absolute;
+  right: 17.5%;
+  bottom: 42%;
+  width: 7.5%;
+  aspect-ratio: 60 / 100;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transform-origin: 50% 90%;
+  animation: glint 1.8s ease-in-out infinite;
+}
+.bottle svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.bottle:disabled {
+  cursor: default;
+  animation: none;
+}
+.bottle:focus-visible {
+  outline: 3px solid #f1b45d;
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+@keyframes glint {
+  50% {
+    filter: drop-shadow(0 0 10px rgb(241 180 93 / 0.85));
+  }
+}
+.label {
+  font-family: var(--font-engraved);
+  font-size: 6.6px;
+  letter-spacing: 0.04em;
+  fill: #2a211c;
+}
+
+.say {
+  position: absolute;
+  left: 50%;
+  top: max(84px, 12vh);
+  translate: -50% 0;
+  width: min(calc(100% - 32px), 34rem);
+  margin: 0;
+  filter: drop-shadow(0 6px 6px rgb(0 0 0 / 0.35));
+}
+.hint {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-engraved);
+  font-style: italic;
+  font-size: clamp(1rem, 2.2vw, 1.2rem);
+  color: #f3e6c8;
+  opacity: 0;
+  transition: opacity 400ms ease 600ms;
+}
+.hint[data-on] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .bottle {
+    animation: none;
+  }
+}

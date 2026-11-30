@@ -1,0 +1,160 @@
+/* Out of the GameToy, onto the tea table: sugar becomes ink, and a cake says EAT ME. */
+
+.root {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  overflow: hidden;
+  color: #2a211c;
+  transition: opacity 650ms ease;
+}
+.root[data-phase="out"] {
+  opacity: 0;
+  pointer-events: none;
+}
+/* the engraving paper washes in behind the falling pixels */
+.paper {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(45deg, transparent 0 9px, rgb(20 16 13 / 0.05) 9px 10px),
+    #fbf8f0;
+  opacity: 0;
+  animation: wash 900ms ease 150ms forwards;
+}
+@keyframes wash {
+  to {
+    opacity: 1;
+  }
+}
+.pour {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.set {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 78%;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+.set[data-on] {
+  opacity: 1;
+}
+.aliceSpot {
+  position: absolute;
+  left: 36%;
+  bottom: 0;
+  width: 0;
+  height: min(48vh, 420px);
+}
+.alice {
+  position: absolute;
+  left: 0;
+  bottom: -2%;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 256 / 360;
+  transform: translateX(-50%) scale(0.16);
+  transform-origin: 50% 100%;
+}
+.alice[data-pixel] {
+  image-rendering: pixelated;
+}
+.cake {
+  position: absolute;
+  left: 60%;
+  bottom: 0;
+  width: min(22vw, 150px);
+  aspect-ratio: 100 / 70;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition:
+    clip-path 180ms steps(1),
+    opacity 300ms ease;
+  animation: glint 1.8s ease-in-out infinite;
+}
+.cake svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.cake:disabled {
+  cursor: default;
+  animation: none;
+}
+.cake:focus-visible {
+  outline: 3px solid #3a6aa6;
+  outline-offset: 6px;
+  border-radius: 8px;
+}
+/* three bites out of the right-hand side */
+.cake[data-bites="1"] {
+  clip-path: polygon(0 0, 100% 0, 100% 30%, 88% 38%, 92% 52%, 100% 60%, 100% 100%, 0 100%);
+}
+.cake[data-bites="2"] {
+  clip-path: polygon(0 0, 70% 0, 62% 22%, 70% 40%, 60% 58%, 68% 76%, 60% 100%, 0 100%);
+}
+.cake[data-bites="3"] {
+  clip-path: polygon(0 0, 30% 0, 24% 30%, 34% 50%, 22% 72%, 30% 100%, 0 100%);
+  opacity: 0;
+}
+@keyframes glint {
+  50% {
+    filter: drop-shadow(0 0 8px rgb(194 145 58 / 0.7));
+  }
+}
+.currant {
+  font-family: var(--font-engraved);
+  font-size: 10px;
+  fill: #3b1f1a;
+}
+
+.say {
+  position: absolute;
+  left: 50%;
+  top: max(84px, 12vh);
+  translate: -50% 0;
+  width: min(calc(100% - 32px), 36rem);
+  margin: 0;
+  filter: drop-shadow(0 6px 6px rgb(42 33 28 / 0.25));
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+.say[data-on] {
+  opacity: 1;
+}
+.hint {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-engraved);
+  font-style: italic;
+  font-size: clamp(1rem, 2.2vw, 1.2rem);
+  opacity: 0;
+  transition: opacity 400ms ease 500ms;
+}
+.hint[data-on] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
+  }
+  .cake {
+    animation: none;
+  }
+}
